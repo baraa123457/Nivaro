@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.9.0")]
-[assembly: AssemblyInformationalVersion("0.8.9")]
-[assembly: AssemblyFileVersion("0.8.9.0")]
+[assembly: AssemblyVersion("0.8.10.0")]
+[assembly: AssemblyInformationalVersion("0.8.10")]
+[assembly: AssemblyFileVersion("0.8.10.0")]
 class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,9);
+ static readonly Version Release=new Version(0,8,10);
  static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
@@ -121,8 +121,8 @@ class PanelApp {
  using(var file=new FileStream(zip,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read)){
  byte[] buf=new byte[65536];int count;
  while((count=input.Read(buf,0,buf.Length))>0){if(file.Position+count>a.size)throw new Exception("Unexpected download size.");file.Write(buf,0,count);}
- Verify(file,a);
- return ExtractUpdate(zip,new DirectoryInfo(root).Parent.FullName,selectedVersion==null?Release:new Version(0,0,0),version);}
+ Verify(file,a);}
+ return ExtractUpdate(zip,new DirectoryInfo(root).Parent.FullName,selectedVersion==null?Release:new Version(0,0,0),version);
  }finally{File.Delete(zip);}
  }
  System.Windows.Controls.Primitives.Popup releaseMenu;
@@ -203,7 +203,7 @@ class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.9  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.10  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
