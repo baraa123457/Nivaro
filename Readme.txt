@@ -1,7 +1,7 @@
 Nivaro checks public GitHub releases on startup without credentials. Open the version menu for updates and other versions. Verified downloads extract beside the running folder. Open the new version manually. Shift-click to use a trusted local ZIP.
 Select a phone and click Rename. Enter up to 32 characters, then press Enter or Save name. This changes the local label only. The port, QR code, and iPhone WireGuard name stay unchanged. Local names are saved in the Windows user profile under Nivaro/names.txt. Deleting the slot clears its label.
 Enable all phones starts every inactive phone listener in order. Existing listeners stay connected. Check the phone selector for individual errors. Each iPhone must have its own WireGuard tunnel switched on. The SNI field still sets the decoy TLS hostname.
-Nivaro 0.8.9 | Windows x64
+Nivaro 0.8.10 | Windows x64
 Close older versions first. Extract the entire folder to a writable location and open Nivaro.exe. The app requests administrator access for the PC adapter and scoped Windows firewall rules. Source, build script and logo included. The unsigned application uses the same desktop game routes as V14.
 Start PC proxy and Enable phone work independently. Stop PC only leaves enabled phone engines running. Keep Nivaro open or minimized. Closing it or shutting down the PC stops all connections. After restarting, enable the saved phones again. Stop all listeners and the PC proxy before changing SNI.
 
