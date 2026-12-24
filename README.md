@@ -1,4 +1,4 @@
-# Nivaro 0.8.10
+# Nivaro 0.8.12
 
 Windows x64 desktop panel for a local IPv4 tunnel and individually paired WireGuard phones. The PC tunnel and phone listeners can run independently. The SNI and ping fields use rounded borders with keyboard focus highlighting.
 
@@ -23,6 +23,10 @@ Launch Nivaro.exe. Stop earlier versions first. For the transition from legacy v
 
 See [the user guide](Readme.txt) for details. The [sing-box engine](https://github.com/SagerNet/sing-box/releases/tag/v1.14.11) has its own [license](sing-box-LICENSE.txt).
 
+
+## PC routing
+
+Steam uses normal TLS inside the tunnel. Traffic from any PC app to addresses in the bundled [OpenAI voice list](https://openai.com/chatgpt-voice.json) goes outside the tunnel. ChatGPT.exe uses normal TLS. These defaults apply automatically.
 
 ## Updates
 
