@@ -1,0 +1,25 @@
+# Nivaro 0.8.1
+
+Windows x64 desktop panel for a local IPv4 tunnel and individually paired WireGuard phones. The PC tunnel and phone listeners can run independently. The SNI and ping fields use rounded borders with keyboard focus highlighting.
+
+## Build on Windows
+
+Use a writable checkout. Run the following in PowerShell from the repository root.
+
+```powershell
+.\Build.ps1
+```
+
+The build script downloads the pinned upstream sing-box Windows archive, verifies its SHA-256 checksum, and builds Nivaro with the .NET Framework C# compiler. The executable is unsigned. Review the source before granting administrator access.
+
+## Run
+
+Launch Nivaro.exe. Stop earlier versions first. For the transition from legacy version 19, extract the new ZIP separately. The old updater accepts integer versions only. Subsequent releases use three-part version numbers.
+
+- Start the PC tunnel or select a phone and enable its listener. Use a separate QR for every phone.
+- Use live domain display only with informed permission. It defaults to on. Switch it off before enabling a listener to disable it. Domain activity stays in memory. Stability logs do not contain browsing destinations.
+- This build assumes an Ethernet adapter named Ethernet on 192.168.1.0/24 with router 192.168.1.1. Use only on a trusted network. No public port forwarding is needed.
+- SNI sets a decoy hostname for supported TLS traffic. This does not provide anonymity or a remote exit server.
+
+See [the user guide](Readme.txt) for details. The [sing-box engine](https://github.com/SagerNet/sing-box/releases/tag/v1.14.11) has its own [license](sing-box-LICENSE.txt).
+
