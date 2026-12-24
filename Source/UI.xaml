@@ -49,7 +49,7 @@
 </Window.Resources>
 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="24,16">
-<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.12" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.13" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
 <Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
 <StackPanel>
 <StackPanel Orientation="Horizontal"><Ellipse Name="Light" Width="11" Height="11" Fill="#91A4BE" Margin="0,3,10,0"/><TextBlock Name="State" Text="Stopped" FontWeight="SemiBold" FontSize="21"/></StackPanel>
@@ -72,10 +72,51 @@
 
 </StackPanel></Border>
 <DockPanel Margin="0,12,0,0"><Button DockPanel.Dock="Right" Name="Log" Content="Stability log" Background="#BCD6FF"/><TextBlock Name="Health" Foreground="#BBF4E2" FontSize="13" VerticalAlignment="Center" Text="Checks while connected"/></DockPanel>
-<Border Background="#162336" CornerRadius="14" Padding="16,13" Margin="0,16,0,14">
+<Border Background="#162336" CornerRadius="14" Padding="16,13" Margin="0,14,0,0">
+<StackPanel>
+<DockPanel>
+<TextBlock Name="MonitorStatus" DockPanel.Dock="Right" Foreground="#91A4BE" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" Text="Idle"/>
+<TextBlock Text="Live quality monitor" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+</DockPanel>
+<Grid Margin="0,10,0,10">
+<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<Border Background="#101B2C" CornerRadius="10" Padding="10,8" Margin="0,0,4,0">
+<StackPanel>
+<TextBlock Text="LATENCY" FontSize="10" Foreground="#8EA6C2" FontWeight="SemiBold"/>
+<TextBlock Name="LiveLatency" Text="-- ms" FontSize="19" FontWeight="Bold" Foreground="#F3F7FF" Margin="0,2,0,0"/>
+<TextBlock Name="LiveLatencySub" Text="avg --  min --" FontSize="11" Foreground="#8EA6C2" Margin="0,1,0,0"/>
+</StackPanel>
+</Border>
+<Border Grid.Column="1" Background="#101B2C" CornerRadius="10" Padding="10,8" Margin="2,0,2,0">
+<StackPanel>
+<TextBlock Text="JITTER" FontSize="10" Foreground="#8EA6C2" FontWeight="SemiBold"/>
+<TextBlock Name="LiveJitter" Text="-- ms" FontSize="19" FontWeight="Bold" Foreground="#F3F7FF" Margin="0,2,0,0"/>
+<TextBlock Name="LiveJitterSub" Text="peak -- ms" FontSize="11" Foreground="#8EA6C2" Margin="0,1,0,0"/>
+</StackPanel>
+</Border>
+<Border Grid.Column="2" Background="#101B2C" CornerRadius="10" Padding="10,8" Margin="4,0,0,0">
+<StackPanel>
+<TextBlock Text="PACKET LOSS" FontSize="10" Foreground="#8EA6C2" FontWeight="SemiBold"/>
+<TextBlock Name="LiveLoss" Text="--%" FontSize="19" FontWeight="Bold" Foreground="#F3F7FF" Margin="0,2,0,0"/>
+<TextBlock Name="LiveLossSub" Text="0 / 0 lost" FontSize="11" Foreground="#8EA6C2" Margin="0,1,0,0"/>
+</StackPanel>
+</Border>
+</Grid>
+<DockPanel Margin="0,0,0,6">
+<Button Name="LiveReset" DockPanel.Dock="Right" Content="Reset" Background="#22324B" Foreground="#CAF0FF" FontSize="12" Margin="6,0,0,0"/>
+<Button Name="LiveToggle" DockPanel.Dock="Right" Content="Start live" Background="#65E3BB" Foreground="#091B20" FontSize="13" MinWidth="88" Margin="8,0,0,0"/>
+<StackPanel Orientation="Horizontal">
+<Button Name="ProtoUdp" Content="UDP" Background="#65E3BB" Foreground="#091B20" FontSize="12" Margin="0,0,4,0" ToolTip="UDP DNS query to port 53 (best for diagnosing voice loss)"/>
+<Button Name="ProtoIcmp" Content="ICMP" Background="#22324B" Foreground="#CAF0FF" FontSize="12" Margin="0,0,4,0" ToolTip="Standard ICMP echo ping"/>
+<Button Name="ProtoTcp" Content="TCP" Background="#22324B" Foreground="#CAF0FF" FontSize="12" ToolTip="TCP connect timing to port 443"/>
+</StackPanel>
+</DockPanel>
+<TextBlock Name="LiveInfo" FontSize="12" TextWrapping="Wrap" Foreground="#A8BCD6" Text="UDP DNS probe every 1s to the target below. Keep running during a voice call."/>
+</StackPanel></Border>
+<Border Background="#162336" CornerRadius="14" Padding="16,13" Margin="0,14,0,14">
 <StackPanel>
 <DockPanel><TextBlock Name="Result" DockPanel.Dock="Right" Foreground="#65E3BB" FontWeight="SemiBold" Text="Ready"/><TextBlock Text="Ping test" FontWeight="SemiBold"/></DockPanel>
 <DockPanel Margin="0,10,0,6"><Button Name="Ping" DockPanel.Dock="Right" Margin="10,0,0,0" Background="#BCD6FF" Content="Test ping"/><TextBox Name="Target" Text="1.1.1.1" MaxLength="253"/></DockPanel>
-<TextBlock Name="Info" FontSize="12" TextWrapping="Wrap" Foreground="#A8BCD6" Text="Three ICMP probes to an IPv4 address or hostname."/>
+<TextBlock Name="Info" FontSize="12" TextWrapping="Wrap" Foreground="#A8BCD6" Text="Three ICMP probes to an IPv4 address or hostname (reports avg, jitter, and loss)."/>
 </StackPanel></Border>
 </StackPanel></ScrollViewer></Window>

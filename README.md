@@ -1,4 +1,4 @@
-# Nivaro 0.8.12
+# Nivaro 0.8.13
 
 Windows x64 desktop panel for a local IPv4 tunnel and individually paired WireGuard phones. The PC tunnel and phone listeners can run independently. The SNI and ping fields use rounded borders with keyboard focus highlighting.
 

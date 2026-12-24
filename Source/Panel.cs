@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.12.0")]
-[assembly: AssemblyInformationalVersion("0.8.12")]
-[assembly: AssemblyFileVersion("0.8.12.0")]
+[assembly: AssemblyVersion("0.8.13.0")]
+[assembly: AssemblyInformationalVersion("0.8.13")]
+[assembly: AssemblyFileVersion("0.8.13.0")]
 class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,12);
+ static readonly Version Release=new Version(0,8,13);
  static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
@@ -203,7 +203,7 @@ class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.12  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.13  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -618,6 +618,7 @@ class PanelApp {
  void Stop(){
  pending.Clear();
  foreach(var d in devices)DisablePhone(d,"App closed");
+ liveTimer.Stop();liveRunning=false;
  timer.Stop();StopPC();}
  void StopPC(){
  if(child!=null){Log("PC proxy stopped");
@@ -649,26 +650,210 @@ class PanelApp {
  if(Active()){Status("Tunnel active","Nivaro IPv4   /   Cloudflare DNS configured",true);tries=0;}
  else if(++tries>=60){Log("PC adapter timeout");StopPC();Status("Adapter unavailable","Check for another VPN, then try again.",false);}
  }
+ DispatcherTimer liveTimer=new DispatcherTimer();
+ bool liveRunning,liveProbing;
+ string liveProto="UDP";
+ IPAddress liveTargetIp;
+ string liveTargetHost;
+ int liveSent,liveLost,liveConsecLoss,liveLogCount;
+ long liveLastRtt=-1,liveMin=long.MaxValue,liveMax=0,liveSum=0,liveOk=0;
+ double liveJitter=0,liveMaxJitter=0;
+ readonly System.Collections.Generic.Queue<long> liveWindow=new System.Collections.Generic.Queue<long>();
+ const int LiveWindowSize=30;
+ TextBlock liveLatency,liveLatencySub,liveJitterText,liveJitterSub,liveLoss,liveLossSub,liveInfo,monitorStatus;
+ Button liveToggle,liveReset,protoUdp,protoIcmp,protoTcp;
+ static readonly Random liveRng=new Random();
+ static byte[] BuildDnsQuery(out ushort txId){
+  lock(liveRng){txId=(ushort)liveRng.Next(1,65535);}
+  // Standard DNS A query for "example.com" (RD=1)
+  byte[] q=new byte[]{
+   (byte)(txId>>8),(byte)(txId&0xFF),
+   0x01,0x00, 0x00,0x01, 0x00,0x00, 0x00,0x00, 0x00,0x00,
+   7,(byte)'e',(byte)'x',(byte)'a',(byte)'m',(byte)'p',(byte)'l',(byte)'e',
+   3,(byte)'c',(byte)'o',(byte)'m',
+   0x00, 0x00,0x01, 0x00,0x01
+  };
+  return q;
+ }
+ static async Task<long> ProbeUdpDnsAsync(IPAddress ip,int timeoutMs){
+  ushort txId;byte[] query=BuildDnsQuery(out txId);
+  using(var client=new UdpClient(AddressFamily.InterNetwork)){
+   try{
+    client.Connect(ip,53);
+    var sw=Stopwatch.StartNew();
+    await client.SendAsync(query,query.Length);
+    var recv=client.ReceiveAsync();
+    if(await Task.WhenAny(recv,Task.Delay(timeoutMs))!=recv)return -1;
+    var res=await recv;
+    sw.Stop();
+    if(res.Buffer==null||res.Buffer.Length<12)return -1;
+    ushort rId=(ushort)((res.Buffer[0]<<8)|res.Buffer[1]);
+    if(rId!=txId)return -1;
+    return sw.ElapsedMilliseconds;
+   }catch{return -1;}
+  }
+ }
+ static async Task<long> ProbeIcmpAsync(IPAddress ip,int timeoutMs){
+  using(var probe=new Ping()){
+   try{
+    var r=await probe.SendPingAsync(ip,timeoutMs);
+    return r.Status==IPStatus.Success?r.RoundtripTime:-1;
+   }catch{return -1;}
+  }
+ }
+ static async Task<long> ProbeTcpAsync(IPAddress ip,int timeoutMs){
+  using(var c=new TcpClient(AddressFamily.InterNetwork)){
+   try{
+    var sw=Stopwatch.StartNew();
+    var t=c.ConnectAsync(ip,443);
+    if(await Task.WhenAny(t,Task.Delay(timeoutMs))!=t)return -1;
+    await t;sw.Stop();
+    return sw.ElapsedMilliseconds;
+   }catch{return -1;}
+  }
+ }
+ static async Task<IPAddress> ResolveTargetAsync(string rawHost){
+  string host=(rawHost??"").Trim().ToLowerInvariant();
+  IPAddress ip;
+  if(!IPAddress.TryParse(host,out ip)){
+   if(!Valid(host))throw new Exception("Enter an IPv4 address or hostname.");
+   var dns=Dns.GetHostAddressesAsync(host);
+   if(await Task.WhenAny(dns,Task.Delay(4000))!=dns)throw new Exception("DNS timeout.");
+   ip=(await dns).FirstOrDefault(a=>a.AddressFamily==AddressFamily.InterNetwork);
+  }
+  if(ip==null||ip.AddressFamily!=AddressFamily.InterNetwork)throw new Exception("No IPv4 address found.");
+  return ip;
+ }
+ void SelectProto(string proto){
+  liveProto=proto;
+  var activeBg=new SolidColorBrush(Color.FromRgb(101,227,187));
+  var activeFg=new SolidColorBrush(Color.FromRgb(9,27,32));
+  var idleBg=new SolidColorBrush(Color.FromRgb(34,50,75));
+  var idleFg=new SolidColorBrush(Color.FromRgb(202,240,255));
+  protoUdp.Background=proto=="UDP"?activeBg:idleBg;protoUdp.Foreground=proto=="UDP"?activeFg:idleFg;
+  protoIcmp.Background=proto=="ICMP"?activeBg:idleBg;protoIcmp.Foreground=proto=="ICMP"?activeFg:idleFg;
+  protoTcp.Background=proto=="TCP"?activeBg:idleBg;protoTcp.Foreground=proto=="TCP"?activeFg:idleFg;
+  if(liveRunning){ResetLiveStats();liveInfo.Text="Switched to "+proto+" ("+(liveTargetIp!=null?liveTargetIp.ToString():target.Text.Trim())+"). Sampling every 1s...";}
+  else liveInfo.Text=(proto=="UDP"?"UDP DNS probe on port 53":proto=="ICMP"?"ICMP echo probe":"TCP connect probe on port 443")+" every 1s to the target below. Keep running during a voice call.";
+ }
+ void ResetLiveStats(){
+  liveSent=liveLost=liveConsecLoss=liveLogCount=0;
+  liveLastRtt=-1;liveMin=long.MaxValue;liveMax=0;liveSum=0;liveOk=0;
+  liveJitter=0;liveMaxJitter=0;liveWindow.Clear();
+  liveLatency.Text="-- ms";liveLatencySub.Text="avg --  min --";
+  liveJitterText.Text="-- ms";liveJitterSub.Text="peak -- ms";
+  liveLoss.Text="--%";liveLossSub.Text="0 / 0 lost";
+  liveLatency.Foreground=liveJitterText.Foreground=liveLoss.Foreground=Brushes.White;
+  if(!liveRunning){monitorStatus.Text="Idle";monitorStatus.Foreground=new SolidColorBrush(Color.FromRgb(145,164,190));}
+ }
+ async void ToggleLiveMonitor(){
+  if(liveRunning){
+   liveRunning=false;liveTimer.Stop();
+   liveToggle.Content="Start live";liveToggle.Background=new SolidColorBrush(Color.FromRgb(101,227,187));
+   monitorStatus.Text="Stopped";monitorStatus.Foreground=new SolidColorBrush(Color.FromRgb(145,164,190));
+   Log("Live monitor stopped ("+liveProto+" "+liveTargetHost+"): sent "+liveSent+", lost "+liveLost+", jitter "+liveJitter.ToString("F1")+" ms");
+   return;
+  }
+  liveToggle.IsEnabled=false;
+  try{
+   string raw=target.Text.Trim();
+   liveTargetIp=await ResolveTargetAsync(raw);
+   liveTargetHost=raw;
+   ResetLiveStats();
+   liveRunning=true;
+   liveToggle.Content="Stop live";liveToggle.Background=Brushes.LightSalmon;
+   monitorStatus.Text="Monitoring";monitorStatus.Foreground=Brushes.Aquamarine;
+   liveInfo.Text=liveProto+" probe -> "+liveTargetIp+(liveProto=="UDP"?":53":liveProto=="TCP"?":443":"")+" every 1s ("+(child==null?"PC off":"PC on")+").";
+   Log("Live monitor started ("+liveProto+" "+liveTargetIp+", "+(child==null?"PC off":"PC on")+")");
+   liveTimer.Start();
+   await LiveTick();
+  }catch(Exception ex){
+   liveInfo.Text=ex.Message;
+   monitorStatus.Text="Error";monitorStatus.Foreground=Brushes.LightSalmon;
+  }finally{liveToggle.IsEnabled=true;}
+ }
+ async Task LiveTick(){
+  if(!liveRunning||liveProbing||liveTargetIp==null)return;
+  liveProbing=true;
+  try{
+   string proto=liveProto;
+   IPAddress ip=liveTargetIp;
+   long rtt=proto=="UDP"?await ProbeUdpDnsAsync(ip,900):proto=="ICMP"?await ProbeIcmpAsync(ip,900):await ProbeTcpAsync(ip,900);
+   if(!liveRunning||ip!=liveTargetIp||proto!=liveProto)return;
+   liveSent++;
+   liveWindow.Enqueue(rtt);
+   if(liveWindow.Count>LiveWindowSize)liveWindow.Dequeue();
+   if(rtt<0){
+    liveLost++;liveConsecLoss++;
+   }else{
+    liveConsecLoss=0;liveOk++;liveSum+=rtt;
+    if(rtt<liveMin)liveMin=rtt;
+    if(rtt>liveMax)liveMax=rtt;
+    if(liveLastRtt>=0){
+     double diff=Math.Abs(rtt-liveLastRtt);
+     liveJitter+=(diff-liveJitter)/16.0;
+     if(diff>liveMaxJitter)liveMaxJitter=diff;
+    }
+    liveLastRtt=rtt;
+   }
+   int winTotal=liveWindow.Count,winLost=0;
+   foreach(var s in liveWindow)if(s<0)winLost++;
+   double winLossPct=winTotal>0?100.0*winLost/winTotal:0;
+   double totalLossPct=liveSent>0?100.0*liveLost/liveSent:0;
+   double avg=liveOk>0?(double)liveSum/liveOk:0;
+   liveLatency.Text=rtt>=0?rtt+" ms":"Lost";
+   liveLatency.Foreground=rtt<0?Brushes.LightSalmon:rtt>120?Brushes.Khaki:Brushes.Aquamarine;
+   liveLatencySub.Text=liveOk>0?"avg "+Math.Round(avg)+"  min "+liveMin:"no replies yet";
+   liveJitterText.Text=liveOk>1?liveJitter.ToString("F1")+" ms":"-- ms";
+   liveJitterText.Foreground=liveJitter>25?Brushes.LightSalmon:liveJitter>10?Brushes.Khaki:Brushes.Aquamarine;
+   liveJitterSub.Text=liveOk>1?"peak "+liveMaxJitter.ToString("F0")+" ms":"waiting...";
+   liveLoss.Text=winLossPct.ToString("F1")+"%";
+   liveLoss.Foreground=winLossPct>=5?Brushes.LightSalmon:winLossPct>0?Brushes.Khaki:Brushes.Aquamarine;
+   liveLossSub.Text=liveLost+" / "+liveSent+" lost";
+   if(winLossPct>=5||liveJitter>=25){monitorStatus.Text="Poor";monitorStatus.Foreground=Brushes.LightSalmon;}
+   else if(winLossPct>0||liveJitter>=10||(rtt>=0&&rtt>100)){monitorStatus.Text="Fair";monitorStatus.Foreground=Brushes.Khaki;}
+   else{monitorStatus.Text="Good";monitorStatus.Foreground=Brushes.Aquamarine;}
+   liveInfo.Text=proto+" -> "+ip+(proto=="UDP"?":53":proto=="TCP"?":443":"")+"  /  "+(child==null?"PC off":"PC on")+"  /  max "+liveMax+" ms  /  total loss "+totalLossPct.ToString("F1")+"%";
+   if(++liveLogCount>=10||liveConsecLoss==2){
+    liveLogCount=0;
+    Log(String.Format("Live {0} {1} ({2})  rtt {3}  avg {4:F0} ms  jitter {5:F1} ms  winLoss {6:F1}%  lost {7}/{8}",
+     proto,ip,child==null?"PC off":"PC on",rtt>=0?rtt+"ms":"LOST",avg,liveJitter,winLossPct,liveLost,liveSent));
+   }
+  }finally{liveProbing=false;}
+ }
+ void SetupLiveMonitor(){
+  liveLatency=Find<TextBlock>("LiveLatency");liveLatencySub=Find<TextBlock>("LiveLatencySub");
+  liveJitterText=Find<TextBlock>("LiveJitter");liveJitterSub=Find<TextBlock>("LiveJitterSub");
+  liveLoss=Find<TextBlock>("LiveLoss");liveLossSub=Find<TextBlock>("LiveLossSub");
+  liveInfo=Find<TextBlock>("LiveInfo");monitorStatus=Find<TextBlock>("MonitorStatus");
+  liveToggle=Find<Button>("LiveToggle");liveReset=Find<Button>("LiveReset");
+  protoUdp=Find<Button>("ProtoUdp");protoIcmp=Find<Button>("ProtoIcmp");protoTcp=Find<Button>("ProtoTcp");
+  protoUdp.Click+=delegate{SelectProto("UDP");};
+  protoIcmp.Click+=delegate{SelectProto("ICMP");};
+  protoTcp.Click+=delegate{SelectProto("TCP");};
+  liveToggle.Click+=delegate{ToggleLiveMonitor();};
+  liveReset.Click+=delegate{ResetLiveStats();};
+  liveTimer.Interval=TimeSpan.FromSeconds(1);
+  liveTimer.Tick+=async delegate{await LiveTick();};
+ }
  async Task RunPing(){
  ping.IsEnabled=target.IsEnabled=false;result.Text="Testing...";
  try{
- string host=target.Text.Trim().ToLowerInvariant();
- IPAddress ip;
- if(!IPAddress.TryParse(host,out ip)){
- if(!Valid(host))throw new Exception("Enter an IPv4 address or hostname.");
- var dns=Dns.GetHostAddressesAsync(host);
- if(await Task.WhenAny(dns,Task.Delay(4000))!=dns)throw new Exception("DNS timeout.");
- ip=(await dns).FirstOrDefault(a=>a.AddressFamily==AddressFamily.InterNetwork);}
- if(ip==null||ip.AddressFamily!=AddressFamily.InterNetwork)throw new Exception("No IPv4 address found.");
- long total=0;int ok=0;
- using(var probe=new Ping()){
- for(int i=0;i<3;i++){
- var reply=await probe.SendPingAsync(ip,1500);
- if(reply.Status==IPStatus.Success){total+=reply.RoundtripTime;ok++;}
- if(i<2)await Task.Delay(200);
- }}
- result.Text=ok>0?Math.Round((double)total/ok)+" ms avg":"No reply";
- info.Text=ip+"   /   "+ok+" of 3 replies   /   "+Math.Round(100.0*(3-ok)/3)+"% loss"+(ok==0?" (ICMP may be blocked)":"");
+  IPAddress ip=await ResolveTargetAsync(target.Text);
+  long total=0,prev=-1;double jitterSum=0;int ok=0,jitterCount=0;
+  using(var probe=new Ping()){
+   for(int i=0;i<3;i++){
+    var reply=await probe.SendPingAsync(ip,1500);
+    if(reply.Status==IPStatus.Success){
+     total+=reply.RoundtripTime;
+     if(prev>=0){jitterSum+=Math.Abs(reply.RoundtripTime-prev);jitterCount++;}
+     prev=reply.RoundtripTime;ok++;
+    }
+    if(i<2)await Task.Delay(200);
+   }}
+  string jText=jitterCount>0?(jitterSum/jitterCount).ToString("F1")+" ms":"--";
+  result.Text=ok>0?Math.Round((double)total/ok)+" ms avg":"No reply";
+  info.Text=ip+"   /   "+ok+" of 3 replies   /   jitter "+jText+"   /   "+Math.Round(100.0*(3-ok)/3)+"% loss"+(ok==0?" (ICMP may be blocked)":"");
  }catch(Exception ex){result.Text="Unavailable";info.Text=ex.Message;}
  finally{ping.IsEnabled=target.IsEnabled=true;}
  }
@@ -678,7 +863,7 @@ class PanelApp {
  state=Find<TextBlock>("State");detail=Find<TextBlock>("Detail");info=Find<TextBlock>("Info");result=Find<TextBlock>("Result");
  if(File.Exists(setting)){string s=File.ReadAllText(setting).Trim();if(Valid(s))domain.Text=s;}
  using(var stream=Resource("logo")){var bmp=new System.Windows.Media.Imaging.BitmapImage();bmp.BeginInit();bmp.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;bmp.StreamSource=stream;bmp.DecodePixelWidth=112;bmp.EndInit();Find<Image>("Logo").Source=bmp;w.Icon=bmp;}
- Find<TextBlock>("VersionLabel").Text="v"+Release;var update=Find<Button>("Update");SetupReleaseMenu(update);ThemeTitle(w);SetupPhone();w.MaxHeight=SystemParameters.WorkArea.Height;
+ Find<TextBlock>("VersionLabel").Text="v"+Release;var update=Find<Button>("Update");SetupReleaseMenu(update);ThemeTitle(w);SetupPhone();SetupLiveMonitor();w.MaxHeight=SystemParameters.WorkArea.Height;
  reset.Click+=delegate{domain.Text="speedtest.net";};
  ping.Click+=async delegate{await RunPing();};
  toggle.Click+=delegate{if(busy)return;busy=true;try{Click();}catch(Exception e){Status("Action failed",e.Message,false);}finally{busy=false;}};
