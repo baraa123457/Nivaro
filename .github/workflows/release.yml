@@ -1,0 +1,32 @@
+name: Publish Nivaro
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [VERSION]
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $v=(Get-Content VERSION -Raw).Trim()
+          if($v -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid version'}
+          .\Build.ps1
+          if((Get-Item Nivaro.exe).VersionInfo.FileVersion -ne "$v.0"){throw 'Wrong version'}
+          .\sing-box.exe check -c SNI.json
+          if($LASTEXITCODE){throw 'Invalid profile'}
+          $dir="Nivaro-$v"
+          New-Item -ItemType Directory $dir
+          Copy-Item -Path Source,*.cmd,Rebuild.ps1,Readme.txt,SNI.json,Nivaro.exe,sing-box.exe,libcronet.dll,LICENSE -Destination $dir -Recurse
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+          gh release create "v$v" "$dir.zip" --target $env:GITHUB_SHA --title "Nivaro $v" --generate-notes
+          if($LASTEXITCODE){throw 'Release failed'}
