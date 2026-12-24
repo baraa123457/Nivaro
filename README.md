@@ -1,4 +1,4 @@
-# Nivaro 0.8.5
+# Nivaro 0.8.9
 
 Windows x64 desktop panel for a local IPv4 tunnel and individually paired WireGuard phones. The PC tunnel and phone listeners can run independently. The SNI and ping fields use rounded borders with keyboard focus highlighting.
 
@@ -26,6 +26,6 @@ See [the user guide](Readme.txt) for details. The [sing-box engine](https://gith
 
 ## Updates
 
-Click the version button to check GitHub. Without private access, GitHub Releases opens in the browser. For direct downloads Ctrl-click the button and enter a fine-grained token limited to this repository with read-only Contents access. Optionally select Remember to save it encrypted for this Windows account. Ctrl-click again to forget access. Shift-click Update to select a trusted local ZIP. Online updates check the GitHub SHA-256 digest and extract beside the running version. Start the new executable manually.
+Nivaro checks public releases on startup without a token. Click the version button to check again or browse other versions. Shift-click Update to select a trusted local ZIP. Online updates check the GitHub SHA-256 digest and extract beside the running version. Start the new executable manually.
 
 For maintainers, update the source and executable version first, then change VERSION on main to publish the Windows package.
