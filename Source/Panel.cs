@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.1.0")]
-[assembly: AssemblyInformationalVersion("0.8.1")]
-[assembly: AssemblyFileVersion("0.8.1.0")]
+[assembly: AssemblyVersion("0.8.3.0")]
+[assembly: AssemblyInformationalVersion("0.8.3")]
+[assembly: AssemblyFileVersion("0.8.3.0")]
 class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,8 +35,8 @@ class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,1);
- static string ExtractUpdate(string zip,string parent,Version current){
+ static readonly Version Release=new Version(0,8,3);
+ static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
  var names=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -54,7 +54,7 @@ class PanelApp {
  if(item.Length>150000000||(total+=item.Length)>250000000)throw new Exception("Update exceeds the size limit.");
  files.Add(rel,item);}
  foreach(var name in new[]{"Nivaro.exe","sing-box.exe","libcronet.dll","SNI.json","LICENSE"})if(!files.ContainsKey(name)||files[name].Length==0)throw new Exception("Incomplete Nivaro release.");
- if(version<=current)throw new Exception("This package is version "+version+". Choose a version newer than "+current+".");
+ if(expected!=null&&version!=expected)throw new Exception("Release tag mismatch.");if(version<=current)throw new Exception("This package is version "+version+". Choose a version newer than "+current+".");
  var path=Path.Combine(parent,"Nivaro-"+version);
  if(Directory.Exists(path)||File.Exists(path))throw new Exception("That version already exists in this folder.");
  var stage=Path.Combine(parent,"Nivaro-"+Guid.NewGuid().ToString("N"));
@@ -71,8 +71,97 @@ class PanelApp {
  Directory.Move(stage,path);return path;
  }finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
  }}
+ const string Api="https://api.github.com/repos/baraa123457/Nivaro/releases/";
+ static string sessionToken;
+ class Asset {public string name {get;set;} public long id {get;set;} public string digest {get;set;} public long size {get;set;} }
+ class Latest {public string tag_name {get;set;} public Asset[] assets {get;set;} }
+ string AskToken(){
+ var dialog=new Window{Owner=w,Title="Nivaro  /  GitHub",Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=new SolidColorBrush(Color.FromRgb(13,19,31)),ResizeMode=ResizeMode.NoResize};
+ var stack=new StackPanel{Margin=new Thickness(20)};
+ stack.Children.Add(new TextBlock{Text="Private repository  /  baraa123457/Nivaro\nEnter a fine-grained GitHub token with read-only Contents access. Kept only until Nivaro closes.",Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap});
+ var box=new PasswordBox{Margin=new Thickness(0,12,0,12),Padding=new Thickness(6)};
+ stack.Children.Add(box);
+ var link=new Button{Content="Create token on GitHub",Padding=new Thickness(6)};
+ link.Click+=delegate{Process.Start("https://github.com/settings/personal-access-tokens/new");};
+ stack.Children.Add(link);
+ var ok=new Button{Content="Check for updates",IsDefault=true,Padding=new Thickness(6),Margin=new Thickness(0,8,0,0)};
+ ok.Click+=delegate{if(Regex.IsMatch(box.Password.Trim(),@"\A[A-Za-z0-9_]+\z"))dialog.DialogResult=true;};
+ stack.Children.Add(ok);dialog.Content=stack;ThemeTitle(dialog);
+ return dialog.ShowDialog()==true?box.Password.Trim():null;
+ }
+ static HttpWebResponse Request(string endpoint,string token,bool binary){
+ var url=new Uri(Api+endpoint);
+ for(int i=0;i<4;i++){
+ var req=(HttpWebRequest)WebRequest.Create(url);
+ req.AllowAutoRedirect=false;req.UserAgent="Nivaro/"+Release;req.Timeout=25000;req.ReadWriteTimeout=30000;
+ req.Accept=binary?"application/octet-stream":"application/vnd.github+json";
+ if(i==0&&!String.IsNullOrEmpty(token))req.Headers["Authorization"]="Bearer "+token;
+ var res=(HttpWebResponse)req.GetResponse();
+ if(res.StatusCode==HttpStatusCode.OK)return res;
+ using(res){
+ Uri next;
+ if(!binary||(int)res.StatusCode<300||(int)res.StatusCode>=400||!Uri.TryCreate(res.Headers["Location"],UriKind.Absolute,out next)||next.Scheme!="https"||!next.IsDefaultPort||!next.Host.EndsWith(".githubusercontent.com",StringComparison.OrdinalIgnoreCase))throw new Exception("Unexpected GitHub redirect.");
+ url=next;}
+ }throw new Exception("Too many redirects.");
+ }
+ static Asset SelectAsset(string json,Version current,out Version v){
+ var data=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Latest>(json);
+ if(!Regex.IsMatch(data.tag_name??"",@"\Av\d{1,5}\.\d{1,5}\.\d{1,5}\z"))throw new Exception("Unexpected GitHub release tag.");
+ v=Version.Parse(data.tag_name.Substring(1));
+ if(v<=current)return null;
+ string name="Nivaro-"+v+".zip";
+ var a=data.assets.SingleOrDefault(x=>x.name==name);
+ if(a==null)throw new Exception("The latest release has no "+name+" Windows package.");
+ if(a.id<=0||a.size<=0||a.size>150000000||!Regex.IsMatch(a.digest??"",@"\Asha256:[0-9a-f]{64}\z"))throw new Exception("Missing checksum or invalid asset size.");
+ return a;
+ }
+ static void Verify(Stream file,Asset a){
+ file.Position=0;using(var hash=SHA256.Create()){
+ if(file.Length!=a.size||"sha256:"+BitConverter.ToString(hash.ComputeHash(file)).Replace("-","").ToLowerInvariant()!=a.digest)throw new Exception("Download failed SHA-256 verification.");}
+ }
+ static string Download(string token){
+ ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+ Version version;Asset a;
+ using(var response=Request("latest",token,false))
+ using(var reader=new StreamReader(response.GetResponseStream())){
+ char[] data=new char[1048576];int n=reader.ReadBlock(data,0,data.Length);
+ if(n==data.Length)throw new Exception("Release metadata too large.");
+ a=SelectAsset(new string(data,0,n),Release,out version);}
+ if(a==null)return null;
+ string zip=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".zip");
+ try{
+ using(var response=Request("assets/"+a.id,token,true))
+ using(var input=response.GetResponseStream())
+ using(var file=new FileStream(zip,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read)){
+ byte[] buf=new byte[65536];int count;
+ while((count=input.Read(buf,0,buf.Length))>0){if(file.Position+count>a.size)throw new Exception("Unexpected download size.");file.Write(buf,0,count);}
+ Verify(file,a);
+ return ExtractUpdate(zip,new DirectoryInfo(root).Parent.FullName,Release,version);}
+ }finally{File.Delete(zip);}
+ }
+ async void GithubUpdate(Button button){
+ if((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift)!=0){UpdateApp(button);return;}
+ button.IsEnabled=false;button.Content="Checking";
+ try{
+ string folder;
+ while(true){
+ try{folder=await Task.Run(()=>Download(sessionToken));break;}
+ catch(WebException ex){
+ var res=ex.Response as HttpWebResponse;
+ int status=res==null?0:(int)res.StatusCode;if(res!=null)res.Dispose();
+ if(status!=401&&status!=404&&status!=403)throw new Exception("Cannot reach GitHub. Check your connection and retry.");
+ if(sessionToken!=null){sessionToken=null;throw new Exception("GitHub denied access or no release is available. Check repository access and rate limits.");}
+ sessionToken=AskToken();if(sessionToken==null)return;}
+ }
+ if(folder==null){MessageBox.Show(w,"No newer stable release. Installed version "+Release+".","Nivaro");return;}
+ MessageBox.Show(w,"Verified and extracted to "+folder+"\nClose this version and open Nivaro.exe there when ready.","Update ready");
+ Process.Start("explorer.exe","\""+folder+"\"");
+ }catch(Exception e){MessageBox.Show(w,e.Message+"\nShift-click Update to use a local ZIP.","Nivaro update");}
+ finally{button.IsEnabled=true;button.Content="Update";}
+ }
+
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.1  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.3  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -535,7 +624,7 @@ class PanelApp {
  state=Find<TextBlock>("State");detail=Find<TextBlock>("Detail");info=Find<TextBlock>("Info");result=Find<TextBlock>("Result");
  if(File.Exists(setting)){string s=File.ReadAllText(setting).Trim();if(Valid(s))domain.Text=s;}
  using(var stream=Resource("logo")){var bmp=new System.Windows.Media.Imaging.BitmapImage();bmp.BeginInit();bmp.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;bmp.StreamSource=stream;bmp.DecodePixelWidth=112;bmp.EndInit();Find<Image>("Logo").Source=bmp;w.Icon=bmp;}
- var update=Find<Button>("Update");update.Click+=delegate{UpdateApp(update);};ThemeTitle(w);SetupPhone();w.MaxHeight=SystemParameters.WorkArea.Height;
+ var update=Find<Button>("Update");update.Click+=delegate{GithubUpdate(update);};ThemeTitle(w);SetupPhone();w.MaxHeight=SystemParameters.WorkArea.Height;
  reset.Click+=delegate{domain.Text="speedtest.net";};
  ping.Click+=async delegate{await RunPing();};
  toggle.Click+=delegate{if(busy)return;busy=true;try{Click();}catch(Exception e){Status("Action failed",e.Message,false);}finally{busy=false;}};
