@@ -11,7 +11,7 @@
       ],
       "auto_route": true,
       "strict_route": false,
-      "stack": "mixed",
+      "stack": "system",
       "mtu": 1400,
       "dns_mode": "native",
       "dns_address": [
@@ -914,7 +914,8 @@
           "RiotClientServices.exe",
           "RiotClientUx.exe",
           "RiotClientUxRender.exe",
-          "ChatGPT.exe"
+          "ChatGPT.exe",
+          "Claude.exe"
         ]
       },
       {

@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.13.0")]
-[assembly: AssemblyInformationalVersion("0.8.13")]
-[assembly: AssemblyFileVersion("0.8.13.0")]
+[assembly: AssemblyVersion("0.8.14.0")]
+[assembly: AssemblyInformationalVersion("0.8.14")]
+[assembly: AssemblyFileVersion("0.8.14.0")]
 class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,13);
+ static readonly Version Release=new Version(0,8,14);
  static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
@@ -203,7 +203,7 @@ class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.13  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.14  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
