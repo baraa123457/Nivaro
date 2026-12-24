@@ -1,0 +1,80 @@
+{
+  "log": {
+    "level": "warn"
+  },
+  "inbounds": [
+    {
+      "type": "tun",
+      "interface_name": "PCProxy",
+      "address": [
+        "172.29.88.1/30"
+      ],
+      "auto_route": true,
+      "strict_route": false,
+      "stack": "mixed",
+      "mtu": 1400,
+      "dns_mode": "native",
+      "dns_address": [
+        "1.1.1.1",
+        "1.0.0.1"
+      ]
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "internet"
+    },
+    {
+      "connect_timeout": "3s",
+      "tag": "torrent",
+      "type": "direct"
+    }
+  ],
+  "route": {
+    "auto_detect_interface": true,
+    "rules": [
+      {
+        "action": "route",
+        "outbound": "internet",
+        "process_name": [
+          "RocketLeague.exe",
+          "EasyAntiCheat_EOS.exe",
+          "EasyAntiCheat.exe",
+          "start_protected_game.exe",
+          "EpicGamesLauncher.exe",
+          "EpicWebHelper.exe",
+          "cs2.exe",
+          "steam.exe",
+          "steamwebhelper.exe",
+          "steamservice.exe",
+          "VALORANT.exe",
+          "VALORANT-Win64-Shipping.exe",
+          "RiotClientServices.exe",
+          "RiotClientUx.exe",
+          "RiotClientUxRender.exe"
+        ]
+      },
+      {
+        "port": 443,
+        "network": "udp",
+        "action": "reject"
+      },
+      {
+        "network": "tcp",
+        "port": 443,
+        "action": "route",
+        "outbound": "internet",
+        "tls_spoof": "speedtest.net"
+      },
+      {
+        "action": "route",
+        "process_name": "qbittorrent.exe",
+        "network": "tcp",
+        "outbound": "torrent"
+      }
+    ],
+    "final": "internet"
+  }
+}
+

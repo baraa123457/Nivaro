@@ -1,0 +1,81 @@
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Nivaro    /    Network control" Width="530" Height="945" ResizeMode="CanResize" MinWidth="460" MinHeight="490" WindowStartupLocation="CenterScreen" Background="#0C131F" Foreground="#F3F7FF" FontFamily="Segoe UI" FontSize="14">
+<Window.Resources>
+<Style TargetType="Button">
+<Setter Property="Foreground" Value="#091B20"/><Setter Property="Background" Value="#65E3BB"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontWeight" Value="SemiBold"/>
+<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+<Border Name="frame" CornerRadius="10" Background="{TemplateBinding Background}" Padding="12,7"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+<ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="frame" Property="Opacity" Value=".85"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="frame" Property="Opacity" Value=".5"/></Trigger></ControlTemplate.Triggers>
+</ControlTemplate></Setter.Value></Setter>
+</Style>
+<Style TargetType="TextBox"><Setter Property="Background" Value="#101B2C"/><Setter Property="Foreground" Value="White"/><Setter Property="CaretBrush" Value="White"/><Setter Property="Padding" Value="10,7"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="BorderBrush" Value="#425673"/><Setter Property="Template"><Setter.Value>
+<ControlTemplate TargetType="TextBox">
+<Border Name="Input" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="10" SnapsToDevicePixels="True">
+<ScrollViewer Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+</Border>
+<ControlTemplate.Triggers>
+<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Input" Property="BorderBrush" Value="#62859B"/></Trigger>
+<Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Input" Property="BorderBrush" Value="#65E3BB"/></Trigger>
+<Trigger Property="IsEnabled" Value="False"><Setter TargetName="Input" Property="Opacity" Value="0.7"/></Trigger>
+</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+<DataTemplate x:Key="PhoneLabel">
+<DockPanel LastChildFill="True">
+<TextBlock DockPanel.Dock="Right" Text="{Binding port}" Margin="10,0,0,0" Foreground="#92C9E3" VerticalAlignment="Center" FontSize="12"/>
+<TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" Foreground="#F1F8FF" VerticalAlignment="Center"/>
+</DockPanel>
+</DataTemplate>
+<Style x:Key="PhonePicker" TargetType="ComboBox">
+<Setter Property="ItemTemplate" Value="{StaticResource PhoneLabel}"/>
+<Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ComboBoxItem">
+<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+<Border Name="Row" Background="#101F31" Padding="11,9"><ContentPresenter/></Border>
+<ControlTemplate.Triggers>
+<Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#165064"/></Trigger>
+<Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="#31516A"/></Trigger>
+</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+</Style></Setter.Value></Setter>
+<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+<Grid>
+<ToggleButton Focusable="False" Cursor="Hand" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}">
+<ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Name="Box" CornerRadius="9" Background="#0D1D2E" BorderBrush="#406179" BorderThickness="1">
+<Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Stroke="#65E3BB" StrokeThickness="2" Data="M0,0 L5,5 L10,0"/>
+</Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#65E3BB"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+</ToggleButton>
+<ContentPresenter IsHitTestVisible="False" Margin="11,8,32,8" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding ItemTemplate}" VerticalAlignment="Center"/>
+<Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
+<Border Width="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="265" CornerRadius="9" BorderBrush="#406179" BorderThickness="1" Background="#101F31" Padding="3" Margin="0,3,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer></Border>
+</Popup></Grid></ControlTemplate></Setter.Value></Setter>
+</Style>
+</Window.Resources>
+<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+<StackPanel Margin="24,16">
+<DockPanel><Button Name="Update" Content="Update" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12" Background="#26465E" Foreground="#D3F1FF" ToolTip="Select a newer Nivaro ZIP"/><Border DockPanel.Dock="Right" Background="#1B3441" CornerRadius="8" Padding="12,5" VerticalAlignment="Center"><TextBlock Text="0.8.1   /   IPv4" Foreground="#83E9CD" FontWeight="SemiBold" FontSize="12"/></Border><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
+<StackPanel>
+<StackPanel Orientation="Horizontal"><Ellipse Name="Light" Width="11" Height="11" Fill="#91A4BE" Margin="0,3,10,0"/><TextBlock Name="State" Text="Stopped" FontWeight="SemiBold" FontSize="21"/></StackPanel>
+<TextBlock Name="Detail" TextWrapping="Wrap" MinHeight="26" Foreground="#BBCBE1" Margin="0,5,0,8" Text="Phones can run independently while this window is open."/>
+<Button Name="Toggle" Content="Start PC proxy" Height="44" FontSize="16"/>
+</StackPanel></Border>
+<DockPanel><Button DockPanel.Dock="Right" Name="Reset" Content="Reset" Background="#22324B" Foreground="#CAF0FF" FontSize="12"/><TextBlock Text="SNI" VerticalAlignment="Center" FontWeight="SemiBold"/></DockPanel>
+<TextBox Name="Domain" Margin="0,6,0,4" FontSize="16" Text="speedtest.net" MaxLength="253"/>
+<TextBlock Text="Stop the PC and phones to change this setting." FontSize="12" Foreground="#A8BCD6"/>
+<Border Background="#173447" CornerRadius="14" Padding="16,13" Margin="0,14,0,0">
+<StackPanel>
+<DockPanel><Button Name="Rename" DockPanel.Dock="Right" Content="Rename" Background="#254961" Foreground="#D3F1FF" Margin="10,0,0,0" FontSize="12"/><TextBlock VerticalAlignment="Center" Name="Summary" DockPanel.Dock="Right" Foreground="#85E4D1" Text="0 / 1 listening"/><TextBlock FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center" Text="WireGuard phones"/></DockPanel>
+<DockPanel Margin="0,8,0,2"><Button Name="AddPhone" DockPanel.Dock="Right" Content="+ Add phone" FontSize="12" Margin="6,0,0,0"/><Button Name="Forget" DockPanel.Dock="Right" Content="Delete phone" Background="#432F41" Foreground="#FFB9B1" Margin="8,0,0,0"/><ComboBox Name="Chooser" Style="{StaticResource PhonePicker}" TextSearch.TextPath="Label"/></DockPanel>
+<TextBlock Name="PhoneStatus" TextWrapping="Wrap" Margin="0,5" MinHeight="39" Foreground="#C2DCEB" FontSize="13"/>
+<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+<Button Name="Mobile" Content="Enable phone" IsEnabled="False" Height="36" Margin="0,0,6,0"/>
+<Button Name="AllPhones" Grid.Column="1" Content="Enable all phones" Background="#A9F1DC" FontSize="13" Margin="2,0,2,0"/>
+<Button Name="Code" Content="Show QR" Background="#BCD6FF" IsEnabled="False" Grid.Column="2" Margin="6,0,0,0"/></Grid>
+<DockPanel Margin="0,10,0,0"><Button Name="Expand" DockPanel.Dock="Right" Content="Expand" Background="#BCD6FF" FontSize="12" Margin="6,0,0,0"/><Button Name="Clear" DockPanel.Dock="Right" Content="Clear" Foreground="#CDE9FF" Background="#25435B" FontSize="12"/><CheckBox Name="Monitor" Foreground="White" VerticalAlignment="Center" Content="Live domains"/></DockPanel>
+<ListBox Margin="0,7,0,0" Name="Activity" Height="110" Background="#0C131F" BorderThickness="0" Foreground="#BBF4E2" FontFamily="Consolas" FontSize="13"/>
+</StackPanel></Border>
+<DockPanel Margin="0,12,0,0"><Button DockPanel.Dock="Right" Name="Log" Content="Stability log" Background="#BCD6FF"/><TextBlock Name="Health" Foreground="#BBF4E2" FontSize="13" VerticalAlignment="Center" Text="Checks while connected"/></DockPanel>
+<Border Background="#162336" CornerRadius="14" Padding="16,13" Margin="0,16,0,14">
+<StackPanel>
+<DockPanel><TextBlock Name="Result" DockPanel.Dock="Right" Foreground="#65E3BB" FontWeight="SemiBold" Text="Ready"/><TextBlock Text="Ping test" FontWeight="SemiBold"/></DockPanel>
+<DockPanel Margin="0,10,0,6"><Button Name="Ping" DockPanel.Dock="Right" Margin="10,0,0,0" Background="#BCD6FF" Content="Test ping"/><TextBox Name="Target" Text="1.1.1.1" MaxLength="253"/></DockPanel>
+<TextBlock Name="Info" FontSize="12" TextWrapping="Wrap" Foreground="#A8BCD6" Text="Three ICMP probes to an IPv4 address or hostname."/>
+</StackPanel></Border>
+</StackPanel></ScrollViewer></Window>

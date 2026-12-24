@@ -1,0 +1,17 @@
+.build/
+*.exe
+*.dll
+*.zip
+*.log
+*.bin
+*.endpoint
+*.conf
+/Panel.json
+/Command.json
+/LastSNI.txt
+/LICENSE
+/preview.png
+/check.txt
+/matrix.txt
+/dummy.txt
+
