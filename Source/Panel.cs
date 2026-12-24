@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.10.0")]
-[assembly: AssemblyInformationalVersion("0.8.10")]
-[assembly: AssemblyFileVersion("0.8.10.0")]
+[assembly: AssemblyVersion("0.8.12.0")]
+[assembly: AssemblyInformationalVersion("0.8.12")]
+[assembly: AssemblyFileVersion("0.8.12.0")]
 class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,10);
+ static readonly Version Release=new Version(0,8,12);
  static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
@@ -203,7 +203,7 @@ class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.10  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.12  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -291,7 +291,7 @@ class PanelApp {
  string s=domain.Text.Trim().ToLowerInvariant();
  if(!Valid(s))throw new Exception("Enter a valid hostname.");
  if(child==null&&!devices.Any(x=>x.wanted)){
- Check(s,Find<CheckBox>("SteamMode").IsChecked==true);currentDomain=s;File.WriteAllText(setting,s);
+ Check(s);currentDomain=s;File.WriteAllText(setting,s);
  }else if(!Valid(currentDomain))throw new Exception("Start the PC proxy once.");
  }
 
@@ -316,20 +316,11 @@ class PanelApp {
  lastRx=rx;lastTx=tx;lastSample=now;return result;
  }catch(NetworkInformationException){lastSample=0;return "Ethernet unavailable";}
  }
- static string SteamProfile(string json){
- var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
- var profile=serializer.Deserialize<System.Collections.Generic.Dictionary<string,object>>(json);
- var route=(System.Collections.Generic.Dictionary<string,object>)profile["route"];
- var rules=((System.Collections.IEnumerable)route["rules"]).Cast<object>().ToArray();
- if(rules.Length<3||!serializer.Serialize(rules[0]).Contains("sniff")||!serializer.Serialize(rules[1]).Contains("steamcontent.com"))throw new Exception("Unexpected Steam profile.");
- route["rules"]=rules.Skip(2).ToArray();
- return serializer.Serialize(profile);
- }
- static void Check(string domain,bool compatibility=false){
+ static void Check(string domain){
  if(!Valid(domain))throw new Exception("Enter a hostname like speedtest.net without https:// or a path.");
  Verify(engine,"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6");
  Verify(Path.Combine(root,"libcronet.dll"),"605AF9EFEB8DAEAB3926F6C3F34E0F075EDF31645E2952BE2E2A5DCA13A97FC2");
- using(var r=new StreamReader(Resource("profile"))) {string json=r.ReadToEnd().Replace("speedtest.net",domain);File.WriteAllText(config,compatibility?SteamProfile(json):json);}
+ using(var r=new StreamReader(Resource("profile"))) {string json=r.ReadToEnd().Replace("speedtest.net",domain);File.WriteAllText(config,json);}
  using(var p=Process.Start(Info("check"))){if(!p.WaitForExit(8000)||p.ExitCode!=0)throw new Exception("Configuration check failed.");}
  }
  static ProcessStartInfo Info(string action){return new ProcessStartInfo(engine,action+" -c Panel.json"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true};}
@@ -343,7 +334,7 @@ class PanelApp {
  mobile.IsEnabled=true;state.Text=s; detail.Text=msg;
  Find<System.Windows.Shapes.Ellipse>("Light").Fill=on?Brushes.Aquamarine:Brushes.LightSteelBlue;
  domain.IsEnabled=reset.IsEnabled=child==null&&!devices.Any(x=>x.wanted);
- Find<CheckBox>("SteamMode").IsEnabled=child==null;toggle.Content=child==null?"Start PC proxy":"Stop PC only";
+ toggle.Content=child==null?"Start PC proxy":"Stop PC only";
  toggle.Background=child==null?Brushes.Aquamarine:Brushes.LightSalmon;
  }
  [DllImport("kernel32.dll")] static extern bool AttachConsole(uint pid);
@@ -644,9 +635,9 @@ class PanelApp {
  if(child!=null){StopPC();return;}
  if(OtherEngine()){Status("Another tunnel is active","Stop the earlier version or disconnect the other tunnel first. Nivaro will leave it running.",false);return;}
  string s=domain.Text.Trim().ToLowerInvariant();
- Check(s,Find<CheckBox>("SteamMode").IsChecked==true);currentDomain=s;
+ Check(s);currentDomain=s;
  File.WriteAllText(setting,s);
- child=Process.Start(Info("run"));Log("PC engine started. Steam compatibility: "+Find<CheckBox>("SteamMode").IsChecked);tries=0;
+ child=Process.Start(Info("run"));Log("PC engine started. Steam compatibility and direct voice routes active.");tries=0;
  Status("Starting","Waiting for the PCProxy adapter...",false);timer.Start();
  }
  void Tick(){
@@ -703,7 +694,7 @@ class PanelApp {
  var app=new Application();var panel=new PanelApp();
  if(test){
  var handle=new System.Windows.Interop.WindowInteropHelper(panel.w).EnsureHandle();
- Check("speedtest.net",true);Check("speedtest.net");
+ Check("speedtest.net");
  var tempKeys=KeyPair().Concat(KeyPair()).ToArray();if(panel.devices.Count!=1||!panel.selected.monitor)throw new Exception("Initial phone state");
  foreach(int id in new[]{0,4,244,MaxCount-1}){var testPhone=new Device{id=id};Validate(tempKeys,"speedtest.net",testPhone);testPhone.monitor=true;Validate(tempKeys,"speedtest.net",testPhone);}
   if(DomainFrom("router: sniffed protocol: tls, domain: hello.example.org")!="hello.example.org"||DomainFrom("router: sniffed protocol: http, domain: example.org/private")!=null)throw new Exception("Domain parser failed");
