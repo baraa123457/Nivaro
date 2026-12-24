@@ -1,4 +1,4 @@
-# Nivaro 0.8.1
+# Nivaro 0.8.3
 
 Windows x64 desktop panel for a local IPv4 tunnel and individually paired WireGuard phones. The PC tunnel and phone listeners can run independently. The SNI and ping fields use rounded borders with keyboard focus highlighting.
 
@@ -23,3 +23,9 @@ Launch Nivaro.exe. Stop earlier versions first. For the transition from legacy v
 
 See [the user guide](Readme.txt) for details. The [sing-box engine](https://github.com/SagerNet/sing-box/releases/tag/v1.14.11) has its own [license](sing-box-LICENSE.txt).
 
+
+## Updates
+
+Click Update to check for the latest stable release. For private access use a fine-grained GitHub token limited to this repository with Contents read permission. The app holds it in memory until exit. Shift-click Update to select a trusted local ZIP. Online updates check the GitHub SHA-256 digest and extract beside the running version. Start the new executable manually.
+
+For maintainers, update the source and executable version first, then change VERSION on main to publish the Windows package.
