@@ -35,6 +35,23 @@
     "auto_detect_interface": true,
     "rules": [
       {
+        "process_name": ["steam.exe", "steamservice.exe", "steamwebhelper.exe"],
+        "network": "tcp",
+        "port": 443,
+        "action": "sniff",
+        "sniffer": ["tls"],
+        "timeout": "500ms"
+      },
+      {
+        "process_name": ["steam.exe", "steamservice.exe", "steamwebhelper.exe"],
+        "network": "tcp",
+        "port": 443,
+        "domain_suffix": ["steamcontent.com", "steampipe.akamaized.net"],
+        "action": "route",
+        "outbound": "internet",
+        "tls_spoof": "speedtest.net"
+      },
+      {
         "action": "route",
         "outbound": "internet",
         "process_name": [
@@ -77,4 +94,3 @@
     "final": "internet"
   }
 }
-
