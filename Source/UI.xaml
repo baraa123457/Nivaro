@@ -1,4 +1,4 @@
-﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Nivaro    /    Network control" Width="530" Height="945" ResizeMode="CanResize" MinWidth="460" MinHeight="490" WindowStartupLocation="CenterScreen" Background="#0C131F" Foreground="#F3F7FF" FontFamily="Segoe UI" FontSize="14">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Nivaro    /    Network control" Width="530" Height="945" ResizeMode="CanResize" MinWidth="460" MinHeight="490" WindowStartupLocation="CenterScreen" Background="#0C131F" Foreground="#F3F7FF" FontFamily="Segoe UI" FontSize="14">
 <Window.Resources>
 <Style TargetType="Button">
 <Setter Property="Foreground" Value="#091B20"/><Setter Property="Background" Value="#65E3BB"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontWeight" Value="SemiBold"/>
@@ -49,7 +49,7 @@
 </Window.Resources>
 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="24,16">
-<DockPanel><Button Name="Update" Content="Update" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12" Background="#26465E" Foreground="#D3F1FF" ToolTip="Select a newer Nivaro ZIP"/><Border DockPanel.Dock="Right" Background="#1B3441" CornerRadius="8" Padding="12,5" VerticalAlignment="Center"><TextBlock Text="0.8.1   /   IPv4" Foreground="#83E9CD" FontWeight="SemiBold" FontSize="12"/></Border><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<DockPanel><Button Name="Update" Content="Update" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12" Background="#26465E" Foreground="#D3F1FF" ToolTip="Select a newer Nivaro ZIP"/><Border DockPanel.Dock="Right" Background="#1B3441" CornerRadius="8" Padding="12,5" VerticalAlignment="Center"><TextBlock Text="0.8.3   /   IPv4" Foreground="#83E9CD" FontWeight="SemiBold" FontSize="12"/></Border><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
 <Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
 <StackPanel>
 <StackPanel Orientation="Horizontal"><Ellipse Name="Light" Width="11" Height="11" Fill="#91A4BE" Margin="0,3,10,0"/><TextBlock Name="State" Text="Stopped" FontWeight="SemiBold" FontSize="21"/></StackPanel>
