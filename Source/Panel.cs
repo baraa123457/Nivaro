@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.5.0")]
-[assembly: AssemblyInformationalVersion("0.8.5")]
-[assembly: AssemblyFileVersion("0.8.5.0")]
+[assembly: AssemblyVersion("0.8.9.0")]
+[assembly: AssemblyInformationalVersion("0.8.9")]
+[assembly: AssemblyFileVersion("0.8.9.0")]
 class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,5);
+ static readonly Version Release=new Version(0,8,9);
  static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
@@ -72,45 +72,16 @@ class PanelApp {
  }finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
  }}
  const string Api="https://api.github.com/repos/baraa123457/Nivaro/releases/";
- static string sessionToken;
+
  class Asset {public string name {get;set;} public long id {get;set;} public string digest {get;set;} public long size {get;set;} }
- class Latest {public string tag_name {get;set;} public Asset[] assets {get;set;} }
- static string AccessFile {get{return Path.Combine(storage,"github-access.dat");}}
- static string SavedAccess(){
- try{return File.Exists(AccessFile)?System.Text.Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(AccessFile),null,DataProtectionScope.CurrentUser)):null;}
- catch(CryptographicException){return null;}catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}}
- string AskToken(){
- var dialog=new Window{Owner=w,Title="Nivaro  /  GitHub",Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=new SolidColorBrush(Color.FromRgb(13,19,31)),ResizeMode=ResizeMode.NoResize};
- var stack=new StackPanel{Margin=new Thickness(20)};
- stack.Children.Add(new TextBlock{Text="Private repository  /  baraa123457/Nivaro\nEnter a fine-grained GitHub token with read-only Contents access. Saving access is optional.",Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap});
- var box=new PasswordBox{Margin=new Thickness(0,12,0,12),Padding=new Thickness(6)};
- stack.Children.Add(box);
- var saveAccess=new CheckBox{Content="Remember for this Windows account",Foreground=Brushes.White,Margin=new Thickness(0,0,0,10)};
- stack.Children.Add(saveAccess);
- if(File.Exists(AccessFile)||sessionToken!=null){
- var forget=new Button{Content="Forget GitHub access",Padding=new Thickness(6)};
- forget.Click+=delegate{try{File.Delete(AccessFile);sessionToken=null;dialog.DialogResult=false;}catch(Exception ex){MessageBox.Show(dialog,ex.Message);}};
- stack.Children.Add(forget);}
- var link=new Button{Content="Create token on GitHub",Padding=new Thickness(6)};
- link.Click+=delegate{Process.Start("https://github.com/settings/personal-access-tokens/new");};
- stack.Children.Add(link);
- var ok=new Button{Content="Check for updates",IsDefault=true,Padding=new Thickness(6),Margin=new Thickness(0,8,0,0)};
- ok.Click+=delegate{if(Regex.IsMatch(box.Password.Trim(),@"\A[A-Za-z0-9_]+\z"))dialog.DialogResult=true;};
- stack.Children.Add(ok);dialog.Content=stack;ThemeTitle(dialog);
- if(dialog.ShowDialog()!=true)return null;
- string value=box.Password.Trim();
- try{if(saveAccess.IsChecked==true){Directory.CreateDirectory(storage);File.WriteAllBytes(AccessFile,ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(value),null,DataProtectionScope.CurrentUser));}
- else File.Delete(AccessFile);}
- catch(Exception){MessageBox.Show(w,"Could not update saved GitHub access. Check your Windows folder permissions.");return null;}
- return value;
- }
- static HttpWebResponse Request(string endpoint,string token,bool binary){
- var url=new Uri(Api+endpoint);
+ class Latest {public bool draft {get;set;} public bool prerelease {get;set;} public string tag_name {get;set;} public Asset[] assets {get;set;} }
+ static HttpWebResponse Request(string endpoint,bool binary){
+ var url=new Uri(endpoint.StartsWith("?")?Api.TrimEnd('/')+endpoint:Api+endpoint);
  for(int i=0;i<4;i++){
  var req=(HttpWebRequest)WebRequest.Create(url);
  req.AllowAutoRedirect=false;req.UserAgent="Nivaro/"+Release;req.Timeout=25000;req.ReadWriteTimeout=30000;
  req.Accept=binary?"application/octet-stream":"application/vnd.github+json";
- if(i==0&&!String.IsNullOrEmpty(token))req.Headers["Authorization"]="Bearer "+token;
+
  var res=(HttpWebResponse)req.GetResponse();
  if(res.StatusCode==HttpStatusCode.OK)return res;
  using(res){
@@ -134,51 +105,105 @@ class PanelApp {
  file.Position=0;using(var hash=SHA256.Create()){
  if(file.Length!=a.size||"sha256:"+BitConverter.ToString(hash.ComputeHash(file)).Replace("-","").ToLowerInvariant()!=a.digest)throw new Exception("Download failed SHA-256 verification.");}
  }
- static string Download(string token){
+ static string Download(Version selectedVersion){
  ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
  Version version;Asset a;
- using(var response=Request("latest",token,false))
+ using(var response=Request(selectedVersion==null?"latest":"tags/v"+selectedVersion,false))
  using(var reader=new StreamReader(response.GetResponseStream())){
  char[] data=new char[1048576];int n=reader.ReadBlock(data,0,data.Length);
  if(n==data.Length)throw new Exception("Release metadata too large.");
- a=SelectAsset(new string(data,0,n),Release,out version);}
+ a=SelectAsset(new string(data,0,n),selectedVersion==null?Release:new Version(0,0,0),out version);if(selectedVersion!=null&&version!=selectedVersion)throw new Exception("Unexpected version.");}
  if(a==null)return null;
  string zip=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".zip");
  try{
- using(var response=Request("assets/"+a.id,token,true))
+ using(var response=Request("assets/"+a.id,true))
  using(var input=response.GetResponseStream())
  using(var file=new FileStream(zip,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read)){
  byte[] buf=new byte[65536];int count;
  while((count=input.Read(buf,0,buf.Length))>0){if(file.Position+count>a.size)throw new Exception("Unexpected download size.");file.Write(buf,0,count);}
  Verify(file,a);
- return ExtractUpdate(zip,new DirectoryInfo(root).Parent.FullName,Release,version);}
+ return ExtractUpdate(zip,new DirectoryInfo(root).Parent.FullName,selectedVersion==null?Release:new Version(0,0,0),version);}
  }finally{File.Delete(zip);}
  }
- async void GithubUpdate(Button button){
- if((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control)!=0){var access=AskToken();if(access==null)return;sessionToken=access;}
- if(sessionToken==null)sessionToken=SavedAccess();
- if((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift)!=0){UpdateApp(button);return;}
- button.IsEnabled=false;Find<TextBlock>("UpdateLabel").Text="Checking…";
- try{
- string folder;
- while(true){
- try{folder=await Task.Run(()=>Download(sessionToken));break;}
- catch(WebException ex){
- var res=ex.Response as HttpWebResponse;
- int status=res==null?0:(int)res.StatusCode;if(res!=null)res.Dispose();
- if(status!=401&&status!=404&&status!=403)throw new Exception("Cannot reach GitHub. Check your connection and retry.");
- if(sessionToken!=null){sessionToken=null;throw new Exception("GitHub denied access or no release is available. Ctrl-click to replace or forget access. Check repository access and rate limits.");}
- Process.Start("https://github.com/baraa123457/Nivaro/releases/latest");return;}
+ System.Windows.Controls.Primitives.Popup releaseMenu;
+ TextBlock updateStatus;
+ Button checkRelease,otherRelease,showFolder;
+ StackPanel versions;
+ string readyFolder;
+ Button MenuAction(string text,Action action){
+ var button=new Button{Content=text,Background=new SolidColorBrush(Color.FromRgb(30,45,63)),Foreground=Brushes.White,FontSize=14,Margin=new Thickness(0,3,0,3),Style=(Style)w.Resources[typeof(Button)]};
+ button.Click+=delegate{action();};return button;
  }
- if(folder==null){MessageBox.Show(w,"No newer stable release. Installed version "+Release+".","Nivaro");return;}
- MessageBox.Show(w,"Verified and extracted to "+folder+"\nClose this version and open Nivaro.exe there when ready.","Update ready");
- Process.Start("explorer.exe","\""+folder+"\"");
- }catch(Exception e){MessageBox.Show(w,e.Message+"\nShift-click Update to use a local ZIP.","Nivaro update");}
- finally{button.IsEnabled=true;Find<TextBlock>("UpdateLabel").Text="Check for updates";}
+ void SetupReleaseMenu(Button anchor){
+ var body=new StackPanel();
+ body.Children.Add(new TextBlock{Text="Installed v"+Release,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(4,0,0,10),FontSize=13});
+ checkRelease=MenuAction("↻   Check for updates",()=>GithubUpdate());
+ otherRelease=MenuAction("↶   Other versions",()=>GithubUpdate(true));
+ body.Children.Add(checkRelease);body.Children.Add(otherRelease);
+ versions=new StackPanel();
+ body.Children.Add(new ScrollViewer{MaxHeight=170,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=versions});
+ updateStatus=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new Thickness(4,9,4,4)};
+ body.Children.Add(updateStatus);
+
+ showFolder=MenuAction("Open downloaded folder",delegate{if(Directory.Exists(readyFolder))Process.Start("explorer.exe","\""+readyFolder+"\"");});
+ showFolder.Visibility=Visibility.Collapsed;body.Children.Add(showFolder);
+ releaseMenu=new System.Windows.Controls.Primitives.Popup{PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,HorizontalOffset=-140,VerticalOffset=6,AllowsTransparency=true,StaysOpen=false,PopupAnimation=System.Windows.Controls.Primitives.PopupAnimation.Fade,
+ Child=new Border{Width=286,Background=new SolidColorBrush(Color.FromRgb(15,24,37)),BorderBrush=new SolidColorBrush(Color.FromRgb(58,80,104)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),Padding=new Thickness(14),Child=body}};
+ releaseMenu.Closed+=delegate{anchor.IsEnabled=true;};
+ anchor.Click+=delegate{
+ if((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift)!=0){if(checkRelease.IsEnabled)UpdateApp(anchor);return;}
+ releaseMenu.IsOpen=true;};
+ w.Deactivated+=delegate{releaseMenu.IsOpen=false;};
+ }
+ void ShowStatus(string message,bool error=false){
+ updateStatus.Text=message;updateStatus.Foreground=error?Brushes.LightSalmon:Brushes.Aquamarine;
+ }
+ static string Metadata(string endpoint){
+ using(var response=Request(endpoint,false))
+ using(var reader=new StreamReader(response.GetResponseStream())){
+ char[] data=new char[1048576];int n=reader.ReadBlock(data,0,data.Length);
+ if(n==data.Length)throw new Exception("Release metadata too large.");
+ return new string(data,0,n);}
+ }
+ void ListVersions(string json){
+ var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+ foreach(var entry in serializer.Deserialize<Latest[]>(json)){
+ if(entry.draft||entry.prerelease||!Regex.IsMatch(entry.tag_name??"",@"\Av\d{1,5}\.\d{1,5}\.\d{1,5}\z"))continue;
+ var v=Version.Parse(entry.tag_name.Substring(1));
+ bool installed=v==Release;
+ bool available=entry.assets!=null&&entry.assets.Any(a=>a.name=="Nivaro-"+v+".zip");
+ var row=MenuAction("v"+v+(installed?"   Installed":available?"   Download":"   Source only"),()=>GithubUpdate(false,v));
+ row.IsEnabled=available&&!installed;versions.Children.Add(row);}
+ ShowStatus(versions.Children.Count==0?"No stable releases found.":"Downloads are extracted into separate folders.");
+ }
+ async void GithubUpdate(bool list=false,Version selectedVersion=null){
+ if(!checkRelease.IsEnabled)return;
+ checkRelease.IsEnabled=otherRelease.IsEnabled=false;
+ versions.Children.Clear();
+ var label=Find<TextBlock>("UpdateLabel");
+ label.Text="Checking…";ShowStatus(list?"Loading versions…":selectedVersion==null?"Checking for updates…":"Downloading v"+selectedVersion+"…");
+ try{
+
+ ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+ if(list){var json=await Task.Run(()=>Metadata("?per_page=20"));ListVersions(json);return;}
+ string folder=await Task.Run(()=>Download(selectedVersion));
+ if(folder==null){ShowStatus("You have the latest available version.");return;}
+ readyFolder=folder;showFolder.Visibility=Visibility.Visible;
+ ShowStatus("Verified "+Path.GetFileName(folder)+". Open the folder and launch Nivaro.exe when ready.");
+ }catch(WebException e){
+ var res=e.Response as HttpWebResponse;int status=res==null?0:(int)res.StatusCode;if(res!=null)res.Dispose();
+ if(status==401||status==403||status==404){
+ ShowStatus("GitHub HTTP "+status+". Check release availability or try again later.",true);
+ label.Text="Retry update";
+ }else ShowStatus(status==0?"Could not reach GitHub. Try again later.":"GitHub HTTP "+status+". Try again later.",true);
+ }catch(Exception e){ShowStatus(e.Message,true);}
+ finally{
+ checkRelease.IsEnabled=otherRelease.IsEnabled=true;
+ if(readyFolder!=null)label.Text="Update ready";else if(label.Text=="Checking…")label.Text="Check for updates";}
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.5  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.9  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -218,7 +243,7 @@ class PanelApp {
  if(probing||DateTime.Now<nextCheck)return;
  probing=true;nextCheck=DateTime.Now.AddSeconds(30);
  try{string mode=child==null?"PC off":"PC on";var s=await Probe();
- health=s;healthLabel.Text=s;Log(mode+"  "+s+"  listeners "+devices.Count(x=>x.wg!=null));
+ health=s;healthLabel.Text=s;Log(mode+"  "+LinkRate()+"  "+s+"  listeners "+devices.Count(x=>x.wg!=null));
  foreach(var d in devices.Where(x=>x.wanted)){
  long t=System.Threading.Interlocked.Read(ref d.last);
  Log("Phone "+(d.id+1)+"  "+(d.wg==null?"retrying":"listening")+"  last traffic "+(t==0?"unknown":new DateTime(t).ToString("HH:mm:ss"))+"  engine errors "+System.Threading.Interlocked.Exchange(ref d.errors,0));
@@ -266,7 +291,7 @@ class PanelApp {
  string s=domain.Text.Trim().ToLowerInvariant();
  if(!Valid(s))throw new Exception("Enter a valid hostname.");
  if(child==null&&!devices.Any(x=>x.wanted)){
- Check(s);currentDomain=s;File.WriteAllText(setting,s);
+ Check(s,Find<CheckBox>("SteamMode").IsChecked==true);currentDomain=s;File.WriteAllText(setting,s);
  }else if(!Valid(currentDomain))throw new Exception("Start the PC proxy once.");
  }
 
@@ -279,11 +304,32 @@ class PanelApp {
  static void Verify(string path,string hash){
  using(var f=File.OpenRead(path))using(var h=SHA256.Create())
  if(BitConverter.ToString(h.ComputeHash(f)).Replace("-","")!=hash)throw new Exception("Engine file changed. Extract a fresh copy.");}
- static void Check(string domain){
+ long lastRx,lastTx,lastSample;
+ string LinkRate(){
+ try{
+ var adapter=NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n=>n.Name=="Ethernet"&&n.OperationalStatus==OperationalStatus.Up);
+ if(adapter==null){lastSample=0;return "Ethernet unavailable";}
+ var stats=adapter.GetIPStatistics();long now=Stopwatch.GetTimestamp();
+ double seconds=(now-lastSample)/(double)Stopwatch.Frequency;
+ long rx=stats.BytesReceived,tx=stats.BytesSent;
+ string result=lastSample==0||seconds<=0||rx<lastRx||tx<lastTx?"Ethernet sampling":String.Format("Ethernet {0:F1}s avg  down {1:F2} Mbps  up {2:F2} Mbps",seconds,(rx-lastRx)*8e-6/seconds,(tx-lastTx)*8e-6/seconds);
+ lastRx=rx;lastTx=tx;lastSample=now;return result;
+ }catch(NetworkInformationException){lastSample=0;return "Ethernet unavailable";}
+ }
+ static string SteamProfile(string json){
+ var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+ var profile=serializer.Deserialize<System.Collections.Generic.Dictionary<string,object>>(json);
+ var route=(System.Collections.Generic.Dictionary<string,object>)profile["route"];
+ var rules=((System.Collections.IEnumerable)route["rules"]).Cast<object>().ToArray();
+ if(rules.Length<3||!serializer.Serialize(rules[0]).Contains("sniff")||!serializer.Serialize(rules[1]).Contains("steamcontent.com"))throw new Exception("Unexpected Steam profile.");
+ route["rules"]=rules.Skip(2).ToArray();
+ return serializer.Serialize(profile);
+ }
+ static void Check(string domain,bool compatibility=false){
  if(!Valid(domain))throw new Exception("Enter a hostname like speedtest.net without https:// or a path.");
  Verify(engine,"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6");
  Verify(Path.Combine(root,"libcronet.dll"),"605AF9EFEB8DAEAB3926F6C3F34E0F075EDF31645E2952BE2E2A5DCA13A97FC2");
- using(var r=new StreamReader(Resource("profile"))) File.WriteAllText(config,r.ReadToEnd().Replace("speedtest.net",domain));
+ using(var r=new StreamReader(Resource("profile"))) {string json=r.ReadToEnd().Replace("speedtest.net",domain);File.WriteAllText(config,compatibility?SteamProfile(json):json);}
  using(var p=Process.Start(Info("check"))){if(!p.WaitForExit(8000)||p.ExitCode!=0)throw new Exception("Configuration check failed.");}
  }
  static ProcessStartInfo Info(string action){return new ProcessStartInfo(engine,action+" -c Panel.json"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true};}
@@ -297,7 +343,7 @@ class PanelApp {
  mobile.IsEnabled=true;state.Text=s; detail.Text=msg;
  Find<System.Windows.Shapes.Ellipse>("Light").Fill=on?Brushes.Aquamarine:Brushes.LightSteelBlue;
  domain.IsEnabled=reset.IsEnabled=child==null&&!devices.Any(x=>x.wanted);
- toggle.Content=child==null?"Start PC proxy":"Stop PC only";
+ Find<CheckBox>("SteamMode").IsEnabled=child==null;toggle.Content=child==null?"Start PC proxy":"Stop PC only";
  toggle.Background=child==null?Brushes.Aquamarine:Brushes.LightSalmon;
  }
  [DllImport("kernel32.dll")] static extern bool AttachConsole(uint pid);
@@ -598,9 +644,9 @@ class PanelApp {
  if(child!=null){StopPC();return;}
  if(OtherEngine()){Status("Another tunnel is active","Stop the earlier version or disconnect the other tunnel first. Nivaro will leave it running.",false);return;}
  string s=domain.Text.Trim().ToLowerInvariant();
- Check(s);currentDomain=s;
+ Check(s,Find<CheckBox>("SteamMode").IsChecked==true);currentDomain=s;
  File.WriteAllText(setting,s);
- child=Process.Start(Info("run"));Log("PC engine started");tries=0;
+ child=Process.Start(Info("run"));Log("PC engine started. Steam compatibility: "+Find<CheckBox>("SteamMode").IsChecked);tries=0;
  Status("Starting","Waiting for the PCProxy adapter...",false);timer.Start();
  }
  void Tick(){
@@ -641,12 +687,12 @@ class PanelApp {
  state=Find<TextBlock>("State");detail=Find<TextBlock>("Detail");info=Find<TextBlock>("Info");result=Find<TextBlock>("Result");
  if(File.Exists(setting)){string s=File.ReadAllText(setting).Trim();if(Valid(s))domain.Text=s;}
  using(var stream=Resource("logo")){var bmp=new System.Windows.Media.Imaging.BitmapImage();bmp.BeginInit();bmp.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;bmp.StreamSource=stream;bmp.DecodePixelWidth=112;bmp.EndInit();Find<Image>("Logo").Source=bmp;w.Icon=bmp;}
- Find<TextBlock>("VersionLabel").Text="v"+Release;var update=Find<Button>("Update");update.Click+=delegate{GithubUpdate(update);};ThemeTitle(w);SetupPhone();w.MaxHeight=SystemParameters.WorkArea.Height;
+ Find<TextBlock>("VersionLabel").Text="v"+Release;var update=Find<Button>("Update");SetupReleaseMenu(update);ThemeTitle(w);SetupPhone();w.MaxHeight=SystemParameters.WorkArea.Height;
  reset.Click+=delegate{domain.Text="speedtest.net";};
  ping.Click+=async delegate{await RunPing();};
  toggle.Click+=delegate{if(busy)return;busy=true;try{Click();}catch(Exception e){Status("Action failed",e.Message,false);}finally{busy=false;}};
  timer.Interval=TimeSpan.FromMilliseconds(500);timer.Tick+=delegate{Tick();};
- if(!selftest){Log("Nivaro opened");timer.Start();}w.Closing+=delegate{Stop();Log("Nivaro closed");};
+ if(!selftest){Log("Nivaro opened");timer.Start();w.Loaded+=delegate{GithubUpdate();};}w.Closing+=delegate{Stop();Log("Nivaro closed");};
  if(OtherEngine())Status("Another tunnel is active","Stop the earlier version or disconnect the other tunnel before starting Nivaro.",false);
  }
  [STAThread] static int Main(string[] args){
@@ -657,13 +703,15 @@ class PanelApp {
  var app=new Application();var panel=new PanelApp();
  if(test){
  var handle=new System.Windows.Interop.WindowInteropHelper(panel.w).EnsureHandle();
- Check("speedtest.net");
+ Check("speedtest.net",true);Check("speedtest.net");
  var tempKeys=KeyPair().Concat(KeyPair()).ToArray();if(panel.devices.Count!=1||!panel.selected.monitor)throw new Exception("Initial phone state");
  foreach(int id in new[]{0,4,244,MaxCount-1}){var testPhone=new Device{id=id};Validate(tempKeys,"speedtest.net",testPhone);testPhone.monitor=true;Validate(tempKeys,"speedtest.net",testPhone);}
   if(DomainFrom("router: sniffed protocol: tls, domain: hello.example.org")!="hello.example.org"||DomainFrom("router: sniffed protocol: http, domain: example.org/private")!=null)throw new Exception("Domain parser failed");
  var fake=Enumerable.Repeat(new string('A',43)+"=",4).ToArray();
  var example=Client(fake,"192.168.1.222"); File.WriteAllText("dummy.txt",example);
  File.WriteAllText("matrix.txt",new PairCode(example).Matrix());if(Valid("https://bad.test"))throw new Exception("Validation failed");
+ panel.ListVersions("[{\"tag_name\":\"v0.8.5\",\"assets\":[{\"name\":\"Nivaro-0.8.5.zip\"}]},{\"tag_name\":\"v0.8.1\",\"assets\":[]}]");
+ if(panel.versions.Children.Count!=2||!panel.versions.Children[0].IsEnabled||panel.versions.Children[1].IsEnabled)throw new Exception("Version list failed");
  panel.expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  if(panel.large==null||!panel.expanded.IsVisible||panel.w.FindName("Activity")!=null)throw new Exception("Phone log popup failed");
  panel.expanded.Close();
