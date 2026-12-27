@@ -17,10 +17,10 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.14.0")]
-[assembly: AssemblyInformationalVersion("0.8.14")]
-[assembly: AssemblyFileVersion("0.8.14.0")]
-class PanelApp {
+[assembly: AssemblyVersion("0.8.31.0")]
+[assembly: AssemblyInformationalVersion("0.8.31")]
+[assembly: AssemblyFileVersion("0.8.31.0")]
+partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
  target.SourceInitialized+=delegate{
@@ -35,7 +35,7 @@ class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,14);
+ static readonly Version Release=new Version(0,8,31);
  static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
@@ -203,7 +203,7 @@ class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.14  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.31  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -288,16 +288,16 @@ class PanelApp {
  }
  void VerifyPhoneStart(){
  if(child==null&&OtherEngine())throw new Exception("Close the other proxy first.");
- string s=domain.Text.Trim().ToLowerInvariant();
- if(!Valid(s))throw new Exception("Enter a valid hostname.");
+ string s=UsingCdn?cdn.Host:domain.Text.Trim().ToLowerInvariant();
+ if(!UsingCdn && !Valid(s))throw new Exception("Enter a valid hostname.");
  if(child==null&&!devices.Any(x=>x.wanted)){
- Check(s);currentDomain=s;File.WriteAllText(setting,s);
- }else if(!Valid(currentDomain))throw new Exception("Start the PC proxy once.");
+ Check(s);currentDomain=s;if(!UsingCdn)File.WriteAllText(setting,s);
+ }else if(!UsingCdn && !Valid(currentDomain))throw new Exception("Start the PC proxy once.");
  }
 
  static string root=AppDomain.CurrentDomain.BaseDirectory;
  static string engine=Path.Combine(root,"sing-box.exe");
- static string config=Path.Combine(root,"Panel.json");
+
  static string setting=Path.Combine(root,"LastSNI.txt");
  static Stream Resource(string n){return Assembly.GetExecutingAssembly().GetManifestResourceStream(n);}
  static bool Valid(string s){return s.Length<=253 && Regex.IsMatch(s,@"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z");}
@@ -317,13 +317,13 @@ class PanelApp {
  }catch(NetworkInformationException){lastSample=0;return "Ethernet unavailable";}
  }
  static void Check(string domain){
- if(!Valid(domain))throw new Exception("Enter a hostname like speedtest.net without https:// or a path.");
+ if(!UsingCdn && !Valid(domain))throw new Exception("Enter a hostname like speedtest.net without https:// or a path.");
  Verify(engine,"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6");
  Verify(Path.Combine(root,"libcronet.dll"),"605AF9EFEB8DAEAB3926F6C3F34E0F075EDF31645E2952BE2E2A5DCA13A97FC2");
- using(var r=new StreamReader(Resource("profile"))) {string json=r.ReadToEnd().Replace("speedtest.net",domain);File.WriteAllText(config,json);}
- using(var p=Process.Start(Info("check"))){if(!p.WaitForExit(8000)||p.ExitCode!=0)throw new Exception("Configuration check failed.");}
+
+ using(var p=LaunchPc("check",domain)){if(!p.WaitForExit(8000)||p.ExitCode!=0)throw new Exception("Configuration check failed.");}
  }
- static ProcessStartInfo Info(string action){return new ProcessStartInfo(engine,action+" -c Panel.json"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true};}
+
  Window w; TextBox domain,target; Button toggle,reset,ping; TextBlock state,detail,result,info;
  Process child; bool busy; int tries;
  DispatcherTimer timer=new DispatcherTimer();
@@ -497,10 +497,11 @@ class PanelApp {
  try{EnablePhone(d);}catch(Exception e){TearDown(d);d.retry=DateTime.Now.AddSeconds(3*d.retries);d.note="Retry "+d.retries+" / 4   "+e.Message;}
  }}
  Paint();}
- Button allPhones;
+ Button allPhones, disableAll;
  System.Collections.Generic.Queue<Device> pending=new System.Collections.Generic.Queue<Device>();
  int failed;
  void BulkState(){
+ disableAll.IsEnabled=pending.Count>0 || devices.Any(x=>x.wanted);
  bool available=devices.Any(x=>!x.wanted);
  allPhones.IsEnabled=pending.Count==0&&available;
  allPhones.Content=pending.Count>0?"Starting "+pending.Count+"...":available?"Enable all phones":"All enabled";
@@ -516,6 +517,13 @@ class PanelApp {
  }
  void SetupPhone(){
  allPhones=Find<Button>("AllPhones");
+ disableAll=Find<Button>("DisableAll");
+ disableAll.Click+=delegate{
+     pending.Clear();
+     foreach(var phone in devices.Where(x=>x.wanted).ToArray())
+         DisablePhone(phone,"Off. Disconnect WireGuard on this phone.");
+     Paint();
+ };
  allPhones.Click+=delegate{
  if(pending.Count!=0)return;
  failed=0;foreach(var item in devices.Where(x=>!x.wanted))pending.Enqueue(item);
@@ -569,7 +577,7 @@ class PanelApp {
  static Process Peer(string verb,string[] k,string name,Device d){
  string json;using(var r=new StreamReader(Resource(d.monitor?"activity":"phone")))json=r.ReadToEnd().Replace("10.94.12.",Prefix(d.id)).Replace("51820",d.port).Replace("$SERVER",k[0]).Replace("$CLIENT",k[3]).Replace("$SNI",name);
  var p=Process.Start(new ProcessStartInfo(engine,verb+" -c stdin"){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=root,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true});
- try{Protect(p);if(verb=="run"){p.OutputDataReceived+=d.Read;p.ErrorDataReceived+=d.Read;}p.BeginOutputReadLine();p.BeginErrorReadLine();p.StandardInput.Write(json);p.StandardInput.Close();return p;}
+ try{Protect(p);if(verb=="run"){p.OutputDataReceived+=d.Read;p.ErrorDataReceived+=d.Read;}p.BeginOutputReadLine();p.BeginErrorReadLine();p.StandardInput.Write(ApplyCdn(json));p.StandardInput.Close();return p;}
  catch{if(!p.HasExited)p.Kill();p.Dispose();throw;}}
  static void Validate(string[] k,string s,Device d){
  using(var p=Peer("check",k,s,d)){if(!p.WaitForExit(6000)||p.ExitCode!=0)throw new Exception("WireGuard check failed.");}}
@@ -635,10 +643,10 @@ class PanelApp {
  void Click(){
  if(child!=null){StopPC();return;}
  if(OtherEngine()){Status("Another tunnel is active","Stop the earlier version or disconnect the other tunnel first. Nivaro will leave it running.",false);return;}
- string s=domain.Text.Trim().ToLowerInvariant();
+ string s=UsingCdn?cdn.Host:domain.Text.Trim().ToLowerInvariant();
  Check(s);currentDomain=s;
- File.WriteAllText(setting,s);
- child=Process.Start(Info("run"));Log("PC engine started. Steam compatibility and direct voice routes active.");tries=0;
+ if(!UsingCdn)File.WriteAllText(setting,s);
+ child=LaunchPc("run",s);Log(UsingCdn?"PC remote proxy engine started":"PC local engine started");tries=0;
  Status("Starting","Waiting for the PCProxy adapter...",false);timer.Start();
  }
  void Tick(){
@@ -647,7 +655,7 @@ class PanelApp {
  if(child!=null||devices.Any(x=>x.wanted))Sample();
  if(child==null)return;
  if(child.HasExited){int code=child.ExitCode;Log("PC engine exit code "+code);StopPC();Status("Engine exited","Exit code "+code+". Use Start.cmd for detailed messages.",false);return;}
- if(Active()){Status("Tunnel active","Nivaro IPv4   /   Cloudflare DNS configured",true);tries=0;}
+ if(Active()){Status("Tunnel active",UsingCdn?(cdn.Kind!=null?cdn.Kind+"   /   IPv4":cdn.Https?"HTTPS proxy   /   TCP   /   IPv4":cdn.Protocol+"   /   WS   /   IPv4"):"Nivaro IPv4   /   Cloudflare DNS configured",true);tries=0;}
  else if(++tries>=60){Log("PC adapter timeout");StopPC();Status("Adapter unavailable","Check for another VPN, then try again.",false);}
  }
  DispatcherTimer liveTimer=new DispatcherTimer();
@@ -861,10 +869,16 @@ class PanelApp {
  using(var stream=Resource("ui"))w=(Window)XamlReader.Load(stream);
  domain=Find<TextBox>("Domain");target=Find<TextBox>("Target");toggle=Find<Button>("Toggle");reset=Find<Button>("Reset");ping=Find<Button>("Ping");
  state=Find<TextBlock>("State");detail=Find<TextBlock>("Detail");info=Find<TextBlock>("Info");result=Find<TextBlock>("Result");
- if(File.Exists(setting)){string s=File.ReadAllText(setting).Trim();if(Valid(s))domain.Text=s;}
+ if(!selftest&&File.Exists(setting)){string s=File.ReadAllText(setting).Trim();if(Valid(s))domain.Text=s;}
  using(var stream=Resource("logo")){var bmp=new System.Windows.Media.Imaging.BitmapImage();bmp.BeginInit();bmp.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;bmp.StreamSource=stream;bmp.DecodePixelWidth=112;bmp.EndInit();Find<Image>("Logo").Source=bmp;w.Icon=bmp;}
- Find<TextBlock>("VersionLabel").Text="v"+Release;var update=Find<Button>("Update");SetupReleaseMenu(update);ThemeTitle(w);SetupPhone();SetupLiveMonitor();w.MaxHeight=SystemParameters.WorkArea.Height;
- reset.Click+=delegate{domain.Text="speedtest.net";};
+ Find<TextBlock>("VersionLabel").Text="v"+Release;var update=Find<Button>("Update");SetupReleaseMenu(update);ThemeTitle(w);SetupPhone();SetupLiveMonitor();SetupNavigation();SetupManual();w.MaxHeight=SystemParameters.WorkArea.Height;
+ if(File.Exists(CdnFile)){
+     try{cdn=LoadProfile();}
+     catch{throw new Exception("Cannot read saved CDN settings. Restore or move cdn.dat in the Nivaro settings folder.");}
+ }
+ ShowMode();
+ Find<Button>("Mode").Click+=delegate{EditMode();};
+ reset.Click+=delegate{domain.Clear();if(!selftest&&File.Exists(setting))File.Delete(setting);};
  ping.Click+=async delegate{await RunPing();};
  toggle.Click+=delegate{if(busy)return;busy=true;try{Click();}catch(Exception e){Status("Action failed",e.Message,false);}finally{busy=false;}};
  timer.Interval=TimeSpan.FromMilliseconds(500);timer.Tick+=delegate{Tick();};
@@ -878,11 +892,66 @@ class PanelApp {
  Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location){Verb="runas",UseShellExecute=true});return 0;}
  var app=new Application();var panel=new PanelApp();
  if(test){
+ if(panel.domain.Text!=""||panel.target.Text!="")throw new Exception("Fresh fields must be blank");
  var handle=new System.Windows.Interop.WindowInteropHelper(panel.w).EnsureHandle();
  Check("speedtest.net");
  var tempKeys=KeyPair().Concat(KeyPair()).ToArray();if(panel.devices.Count!=1||!panel.selected.monitor)throw new Exception("Initial phone state");
  foreach(int id in new[]{0,4,244,MaxCount-1}){var testPhone=new Device{id=id};Validate(tempKeys,"speedtest.net",testPhone);testPhone.monitor=true;Validate(tempKeys,"speedtest.net",testPhone);}
   if(DomainFrom("router: sniffed protocol: tls, domain: hello.example.org")!="hello.example.org"||DomainFrom("router: sniffed protocol: http, domain: example.org/private")!=null)throw new Exception("Domain parser failed");
+ SaveProfile(new CdnProfile{Enabled=true,Server="edge.example.org",Host="edge.example.org",Port=443,Id=Guid.NewGuid().ToString(),Path="/test"});
+ cdn=LoadProfile();
+ panel.ShowMode();
+ CheckLink();panel.Navigate("Vpn");panel.Navigate("Phones");panel.Navigate("Quality");panel.Navigate("Proxy");panel.EditMode();
+ Check(cdn.Host);
+ Validate(tempKeys,cdn.Host,panel.selected);
+ cdn.Server="192.0.2.1";
+ Check(cdn.Host);
+ Validate(tempKeys,cdn.Host,new Device{id=2,monitor=false});
+ cdn=new CdnProfile{Server="proxy.example.org",Host="proxy.example.org",Port=443,Https=true,Enabled=true};
+ Check(cdn.Host);
+ panel.EditMode();
+ cdn.Username="test";cdn.Password="test";
+ SaveProfile(cdn);cdn=LoadProfile();
+ Check(cdn.Host);
+ Validate(tempKeys,cdn.Host,panel.selected);
+ cdn.Server="192.0.2.1";
+ Validate(tempKeys,cdn.Host,new Device{id=2,monitor=false});
+ var previous=cdn;
+ var extra=ParseLink("trojan://demo%40key@edge.example.org:443?security=tls&type=ws&path=%2Fws");
+ extra.Name="Sample";
+ extra.Saved=new[]{previous.CopyEntry(),extra.CopyEntry()};
+ extra.Selected=1;
+ SaveProfile(extra);
+ cdn=LoadProfile();
+ if(cdn.Saved.Length!=2 || !cdn.Trojan || cdn.Id!="demo@key")throw new Exception("Profile test failed");
+ Check(cdn.Host);
+ Validate(tempKeys,cdn.Host,panel.selected);
+ panel.EditMode();
+ var beforeManual=cdn;
+ foreach(var type in ManualTypes){
+ var sample=new System.Collections.Generic.Dictionary<string,string>{
+ {"Protocol",type},{"Server","edge.example.org"},{"Port","443"},{"UUID",Guid.NewGuid().ToString()},
+ {"Username","demo"},{"Password",type=="Shadowsocks2022"?Convert.ToBase64String(new byte[16]):"demo"},
+ {"Cipher",type=="Shadowsocks2022"?"2022-blake3-aes-128-gcm":"aes-256-gcm"},
+ {"Local address (CIDR)","10.44.0.2/32"},{"Private key",tempKeys[0]},{"Peer public key",tempKeys[3]},
+ {"Server host key","ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI"+new string('A',43)}};
+ try{
+ cdn=ManualProfile(sample);
+ cdn.Saved=new[]{cdn.CopyEntry()};
+ SaveProfile(cdn);
+ cdn=LoadProfile();
+ if(cdn.Saved[0].Protocol!=type)throw new Exception("Saved protocol mismatch");
+ Check(cdn.Host);
+ Validate(tempKeys,cdn.Host,panel.selected);
+ }catch(Exception e){throw new Exception(type+" failed",e);}
+ }
+ cdn=beforeManual;
+ panel.ManualEditor("WireGuard");
+ cdn.Enabled=false;
+ SaveProfile(cdn);
+ if(LoadProfile().Enabled)throw new Exception("Mode persistence failed");
+ File.Delete(CdnFile);
+ panel.ShowMode();
  var fake=Enumerable.Repeat(new string('A',43)+"=",4).ToArray();
  var example=Client(fake,"192.168.1.222"); File.WriteAllText("dummy.txt",example);
  File.WriteAllText("matrix.txt",new PairCode(example).Matrix());if(Valid("https://bad.test"))throw new Exception("Validation failed");
@@ -892,8 +961,8 @@ class PanelApp {
  if(panel.large==null||!panel.expanded.IsVisible||panel.w.FindName("Activity")!=null)throw new Exception("Phone log popup failed");
  panel.expanded.Close();
  if(panel.large!=null)throw new Exception("Log cleanup failed");
- var element=(FrameworkElement)panel.w.Content; panel.w.Content=null; var surface=new System.Windows.Controls.Border{Child=element,Background=panel.w.Background}; surface.Resources=panel.w.Resources;TextBlock.SetForeground(surface,Brushes.White);TextBlock.SetFontSize(surface,14); surface.Measure(new Size(530,793));surface.Arrange(new Rect(0,0,530,793));surface.UpdateLayout();
- var b=new System.Windows.Media.Imaging.RenderTargetBitmap(530,793,96,96,PixelFormats.Pbgra32);
+ var element=(FrameworkElement)panel.w.Content; panel.w.Content=null; var surface=new System.Windows.Controls.Border{Child=element,Background=panel.w.Background}; surface.Resources=panel.w.Resources;TextBlock.SetForeground(surface,Brushes.White);TextBlock.SetFontSize(surface,14); surface.Measure(new Size(740,525));surface.Arrange(new Rect(0,0,740,525));surface.UpdateLayout();
+ var b=new System.Windows.Media.Imaging.RenderTargetBitmap(740,525,96,96,PixelFormats.Pbgra32);
  b.Render(surface);var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(b));
  using(var file=File.Create("preview.png"))png.Save(file);
  for(int n=0;n<5;n++)panel.addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -907,7 +976,11 @@ class PanelApp {
  panel.allPhones.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  panel.StartNext(x=>x.wanted=true);
  if(panel.allPhones.IsEnabled||panel.devices.Any(x=>!x.wanted))throw new Exception("Bulk retry failed");
- foreach(var row in panel.devices)row.wanted=false;
+ panel.disableAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ if(panel.devices.Any(x=>x.wanted)||panel.disableAll.IsEnabled||!panel.allPhones.IsEnabled)throw new Exception("Disable all failed");
+ panel.allPhones.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ panel.disableAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ if(panel.pending.Count!=0)throw new Exception("Queue cancellation failed");
  panel.Paint();
  panel.Rename(panel.devices[1],"Test device");
  if(ReadNames()[1]!="Test device"||panel.devices[1].port!="51821")throw new Exception("Name persistence failed");
@@ -916,11 +989,20 @@ class PanelApp {
  panel.selected.wanted=true;panel.StopPC();if(!panel.selected.wanted)throw new Exception("PC-only stop failed");
  panel.selected.monitor=false;panel.DisablePhone(panel.selected,"Off");panel.chooser.SelectedIndex=0;
  if(!panel.selected.monitor||panel.devices[5].monitor)throw new Exception("Per-phone controls failed");
- panel.w.Dispatcher.InvokeAsync(async delegate{await panel.RunPing();Log(await Probe());if(!File.ReadAllText(logfile).Contains("Internet TCP"))throw new Exception("Log test failed");File.Delete(logfile);File.Delete(NamesPath);Directory.Delete(storage);File.WriteAllText("check.txt",panel.state.Text+" "+panel.result.Text+" "+panel.info.Text);app.Shutdown();});
+ panel.target.Text="1.1.1.1";panel.w.Dispatcher.InvokeAsync(async delegate{await panel.RunPing();Log(await Probe());if(!File.ReadAllText(logfile).Contains("Internet TCP"))throw new Exception("Log test failed");File.Delete(logfile);File.Delete(NamesPath);Directory.Delete(storage);File.WriteAllText("check.txt",panel.state.Text+" "+panel.result.Text+" "+panel.info.Text);app.Shutdown();});
  app.Run();return 0;}
  return app.Run(panel.w);
  }catch(Exception e){if(test)File.WriteAllText("check.txt",e.ToString());else MessageBox.Show(e.Message,"Nivaro");return 1;}
  }
 }
+
+
+
+
+
+
+
+
+
 
 

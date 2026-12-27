@@ -1,5 +1,42 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Nivaro    /    Network control" Width="530" Height="830" ResizeMode="CanResize" MinWidth="460" MinHeight="490" WindowStartupLocation="CenterScreen" Background="#0C131F" Foreground="#F3F7FF" FontFamily="Segoe UI" FontSize="14">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Nivaro    /    Network control" Width="740" Height="565" ResizeMode="CanResize" MinWidth="680" MinHeight="490" WindowStartupLocation="CenterScreen" Background="#0C131F" Foreground="#F3F7FF" FontFamily="Segoe UI" FontSize="14">
 <Window.Resources>
+<Style TargetType="ScrollBar">
+  <Style.Triggers>
+    <Trigger Property="Orientation" Value="Vertical">
+      <Setter Property="Width" Value="12"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Grid Background="#0C131F">
+              <Border Background="#172B3D" CornerRadius="4" Margin="2,5"/>
+              <Track Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" Margin="2,5">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Cursor="Hand">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Border Name="Grip" Background="#406179" CornerRadius="4"/>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="#62C8B5"/></Trigger>
+                          <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Background" Value="#65E3BB"/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                </Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Trigger>
+  </Style.Triggers>
+</Style>
 <Style TargetType="Button">
 <Setter Property="Foreground" Value="#091B20"/><Setter Property="Background" Value="#65E3BB"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontWeight" Value="SemiBold"/>
 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -47,31 +84,54 @@
 </Popup></Grid></ControlTemplate></Setter.Value></Setter>
 </Style>
 </Window.Resources>
-<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+<DockPanel>
+<Border DockPanel.Dock="Left" Background="#101D2D" Width="188" Padding="10,18">
+<StackPanel><TextBlock Text="NIVARO" Foreground="#65E3BB" FontWeight="Bold" Margin="16,10,0,20"/><Button Name="ProxyNav" Height="50" Margin="0,3" HorizontalContentAlignment="Left"><StackPanel Orientation="Horizontal" Width="145"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE80F;" Margin="0,2,10,0"/><TextBlock Text="Proxy" FontSize="13"/></StackPanel></Button>
+<Button Name="VpnNav" Height="50" Margin="0,3" HorizontalContentAlignment="Left"><StackPanel Orientation="Horizontal" Width="145"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE968;" Margin="0,2,10,0"/><TextBlock Text="VPN" FontSize="13"/></StackPanel></Button>
+<Button Name="PhonesNav" Height="50" Margin="0,3" HorizontalContentAlignment="Left"><StackPanel Orientation="Horizontal" Width="145"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE8EA;" Margin="0,2,10,0"/><TextBlock Text="Phone connection" FontSize="13"/></StackPanel></Button>
+<Button Name="QualityNav" Height="50" Margin="0,3" HorizontalContentAlignment="Left"><StackPanel Orientation="Horizontal" Width="145"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE9D9;" Margin="0,2,10,0"/><TextBlock Text="Test packet loss" FontSize="13"/></StackPanel></Button>
+</StackPanel>
+</Border>
+<ScrollViewer Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="24,16">
-<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.14" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.31" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<StackPanel Name="ProxyPage">
 <Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
 <StackPanel>
 <StackPanel Orientation="Horizontal"><Ellipse Name="Light" Width="11" Height="11" Fill="#91A4BE" Margin="0,3,10,0"/><TextBlock Name="State" Text="Stopped" FontWeight="SemiBold" FontSize="21"/></StackPanel>
 <TextBlock Name="Detail" TextWrapping="Wrap" MinHeight="26" Foreground="#BBCBE1" Margin="0,5,0,8" Text="Phones can run independently while this window is open."/>
 <Button Name="Toggle" Content="Start PC proxy" Height="44" FontSize="16"/>
 </StackPanel></Border>
-<DockPanel><Button DockPanel.Dock="Right" Name="Reset" Content="Reset" Background="#22324B" Foreground="#CAF0FF" FontSize="12"/><TextBlock Text="SNI" VerticalAlignment="Center" FontWeight="SemiBold"/></DockPanel>
-<TextBox Name="Domain" Margin="0,6,0,4" FontSize="16" Text="speedtest.net" MaxLength="253"/>
-<TextBlock Text="Stop the PC and phones to change this setting." FontSize="12" Foreground="#A8BCD6"/>
+<DockPanel><Button DockPanel.Dock="Right" Name="Mode" Background="#25475D" Foreground="#A9F1DC" Margin="6,0,0,0"/><Button DockPanel.Dock="Right" Name="Reset" Content="Clear" Background="#22324B" Foreground="#CAF0FF" FontSize="12"/><TextBlock Name="ModeTitle" Text="SNI" VerticalAlignment="Center" FontWeight="SemiBold"/></DockPanel>
+<TextBox Name="Domain" Margin="0,6,0,4" FontSize="16" Text="" MaxLength="253"/>
+<TextBlock Name="ModeHint" TextWrapping="Wrap" Text="Stop the PC and phones to change this setting." FontSize="12" Foreground="#A8BCD6"/>
+<Button Name="LocalOnly" Content="Switch to Local proxy" Margin="0,12,0,0" Background="#BCD6FF"/>
+<DockPanel Margin="0,12,0,0"><Button DockPanel.Dock="Right" Name="Log" Content="Stability log" Background="#BCD6FF"/><TextBlock Name="Health" Foreground="#BBF4E2" FontSize="13" VerticalAlignment="Center" Text="Checks while connected"/></DockPanel>
+</StackPanel>
+<StackPanel Name="VpnPage" Visibility="Collapsed">
+<DockPanel Margin="0,16,0,12"><Button Name="Manual" Content="+ Manual" DockPanel.Dock="Right" Margin="6,0,0,0"/><Button Name="Manage" Content="Manage profiles" DockPanel.Dock="Right"/><TextBlock Text="VPN servers" FontSize="20" FontWeight="SemiBold"/></DockPanel>
+<UniformGrid Columns="2"><Button Name="ClipboardImport" Content="Import from clipboard" Background="#BCD6FF" Margin="0,0,4,0"/><Button Name="FileImport" Content="Import from file" Background="#BCD6FF" Margin="4,0,0,0"/></UniformGrid>
+<Button Name="PingServers" Content="Ping all servers · TCP" Background="#25475D" Foreground="#A9F1DC" Margin="0,8"/>
+<TextBlock Text="VLESS or Trojan over WebSocket + TLS · One link per line" TextWrapping="Wrap" Foreground="#A8BCD6" FontSize="12"/>
+<TextBlock Name="ServerInfo" TextWrapping="Wrap" Margin="0,6"/>
+<Border Background="#162336" CornerRadius="14" Padding="14,6"><StackPanel Name="Servers"/></Border>
+</StackPanel>
+<StackPanel Name="PhonesPage" Visibility="Collapsed">
 <Border Background="#173447" CornerRadius="14" Padding="16,13" Margin="0,14,0,0">
 <StackPanel>
 <DockPanel><Button Name="Rename" DockPanel.Dock="Right" Content="Rename" Background="#254961" Foreground="#D3F1FF" Margin="10,0,0,0" FontSize="12"/><TextBlock VerticalAlignment="Center" Name="Summary" DockPanel.Dock="Right" Foreground="#85E4D1" Text="0 / 1 listening"/><TextBlock FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center" Text="WireGuard phones"/></DockPanel>
 <DockPanel Margin="0,8,0,2"><Button Name="AddPhone" DockPanel.Dock="Right" Content="+ Add phone" FontSize="12" Margin="6,0,0,0"/><Button Name="Forget" DockPanel.Dock="Right" Content="Delete phone" Background="#432F41" Foreground="#FFB9B1" Margin="8,0,0,0"/><ComboBox Name="Chooser" Style="{StaticResource PhonePicker}" TextSearch.TextPath="Label"/></DockPanel>
 <TextBlock Name="PhoneStatus" TextWrapping="Wrap" Margin="0,5" MinHeight="39" Foreground="#C2DCEB" FontSize="13"/>
-<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-<Button Name="Mobile" Content="Enable phone" IsEnabled="False" Height="36" Margin="0,0,6,0"/>
-<Button Name="AllPhones" Grid.Column="1" Content="Enable all phones" Background="#A9F1DC" FontSize="13" Margin="2,0,2,0"/>
-<Button Name="Code" Content="Show QR" Background="#BCD6FF" IsEnabled="False" Grid.Column="2" Margin="6,0,0,0"/></Grid>
+<UniformGrid Columns="2" Rows="2">
+  <Button Name="Mobile" Content="Enable phone" IsEnabled="False" Height="36" Margin="0,0,4,4"/>
+  <Button Name="Code" Content="Show QR" Background="#BCD6FF" IsEnabled="False" Margin="4,0,0,4"/>
+  <Button Name="AllPhones" Content="Enable all phones" Background="#A9F1DC" FontSize="13" Margin="0,4,4,0"/>
+  <Button Name="DisableAll" Content="Disable all" ToolTip="Stop all phone listeners and cancel queued starts. Keep the PC proxy running." Background="#482F40" Foreground="#FFB7AE" Margin="4,4,0,0"/>
+</UniformGrid>
 <DockPanel Margin="0,10,0,0"><Button Name="Expand" DockPanel.Dock="Right" Content="Log" MinWidth="65" ToolTip="Show domains for this phone" Background="#BCD6FF" FontSize="12" Margin="6,0,0,0"/><Button Name="Clear" DockPanel.Dock="Right" Content="Clear" Foreground="#CDE9FF" Background="#25435B" FontSize="12"/><CheckBox Name="Monitor" Foreground="White" VerticalAlignment="Center" Content="Live domains"/></DockPanel>
 
 </StackPanel></Border>
-<DockPanel Margin="0,12,0,0"><Button DockPanel.Dock="Right" Name="Log" Content="Stability log" Background="#BCD6FF"/><TextBlock Name="Health" Foreground="#BBF4E2" FontSize="13" VerticalAlignment="Center" Text="Checks while connected"/></DockPanel>
+</StackPanel><StackPanel Name="QualityPage" Visibility="Collapsed">
 <Border Background="#162336" CornerRadius="14" Padding="16,13" Margin="0,14,0,0">
 <StackPanel>
 <DockPanel>
@@ -116,7 +176,7 @@
 <Border Background="#162336" CornerRadius="14" Padding="16,13" Margin="0,14,0,14">
 <StackPanel>
 <DockPanel><TextBlock Name="Result" DockPanel.Dock="Right" Foreground="#65E3BB" FontWeight="SemiBold" Text="Ready"/><TextBlock Text="Ping test" FontWeight="SemiBold"/></DockPanel>
-<DockPanel Margin="0,10,0,6"><Button Name="Ping" DockPanel.Dock="Right" Margin="10,0,0,0" Background="#BCD6FF" Content="Test ping"/><TextBox Name="Target" Text="1.1.1.1" MaxLength="253"/></DockPanel>
+<DockPanel Margin="0,10,0,6"><Button Name="Ping" DockPanel.Dock="Right" Margin="10,0,0,0" Background="#BCD6FF" Content="Test ping"/><TextBox Name="Target" Text="" MaxLength="253"/></DockPanel>
 <TextBlock Name="Info" FontSize="12" TextWrapping="Wrap" Foreground="#A8BCD6" Text="Three ICMP probes to an IPv4 address or hostname (reports avg, jitter, and loss)."/>
 </StackPanel></Border>
-</StackPanel></ScrollViewer></Window>
+</StackPanel></StackPanel></ScrollViewer></DockPanel></Window>

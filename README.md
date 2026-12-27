@@ -1,6 +1,11 @@
-# Nivaro 0.8.14
+# Nivaro 0.8.31
 
 Windows x64 desktop panel for a local IPv4 tunnel and individually paired WireGuard phones. The PC tunnel and phone listeners can run independently. The SNI and ping fields use rounded borders with keyboard focus highlighting.
+
+## Install
+Download the Windows x64 MSI or portable ZIP from [Releases](https://github.com/baraa123457/Nivaro/releases/latest). Close earlier versions first. The MSI installs for the current Windows user with Start menu and desktop shortcuts. Uninstall through Windows Settings. Saved profiles and phone identities stay on the PC.
+
+Open VPN > + Manual to create a profile, or import VLESS and Trojan WebSocket TLS links. Select Use and start the PC tunnel. Local mode requires an SNI hostname. Enter a target before testing packet loss.
 
 ## Build on Windows
 
@@ -26,7 +31,7 @@ See [the user guide](Readme.txt) for details. The [sing-box engine](https://gith
 
 ## PC routing
 
-Steam uses normal TLS inside the tunnel. Traffic from any PC app to addresses in the bundled [OpenAI voice list](https://openai.com/chatgpt-voice.json) goes outside the tunnel. ChatGPT.exe uses normal TLS. These defaults apply automatically.
+PC and phone connections use the selected mode. Local mode rejects UDP 443. HTTPS and SSH modes use TCP with proxied DNS.
 
 ## Updates
 

@@ -1,0 +1,33 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Nivaro" Manufacturer="Nivaro" Language="1033" Version="$(var.Release)" UpgradeCode="A94559AC-630A-40D3-8547-50B6D73D69BE">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"/>
+    <MajorUpgrade DowngradeErrorMessage="A newer Nivaro version is already installed." Schedule="afterInstallInitialize"/>
+    <MediaTemplate EmbedCab="yes"/>
+    <Icon Id="NivaroIcon.exe" SourceFile="Source\Nivaro.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="NivaroIcon.exe"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="DesktopFolder"/>
+      <Directory Id="ProgramMenuFolder"/>
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="Programs" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="Nivaro">
+            <Component Id="App" Guid="0F338102-0437-4FCD-B84E-4C60DBFD154C">
+              <RegistryValue Root="HKCU" Key="Software\Nivaro" Name="InstalledVersion" Type="string" Value="$(var.Release)" KeyPath="yes"/>
+              <File Id="Exe" Source="Nivaro.exe"/>
+              <File Source="sing-box.exe"/>
+              <File Source="libcronet.dll"/>
+              <File Source="Readme.txt"/>
+              <File Source="LICENSE"/>
+              <File Source="SNI.json"/>
+              <File Source="Start.cmd"/>
+              <Shortcut Id="Desktop" Directory="DesktopFolder" Name="Nivaro" Target="[#Exe]" WorkingDirectory="INSTALLDIR" Icon="NivaroIcon.exe"/>
+              <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Nivaro" Target="[#Exe]" WorkingDirectory="INSTALLDIR" Icon="NivaroIcon.exe"/>
+              <RemoveFolder Id="RemoveApp" Directory="INSTALLDIR" On="uninstall"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="Nivaro" Level="1"><ComponentRef Id="App"/></Feature>
+  </Product>
+</Wix>
