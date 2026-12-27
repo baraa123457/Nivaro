@@ -78,11 +78,14 @@ partial class PanelApp {
         return profile;
     }
     static string ApplyCdn(string json) {
-        if(!UsingCdn) return json;
+        return ApplyCdn(json,cdn);
+    }
+    static string ApplyCdn(string json,CdnProfile cdn) {
+        if(!cdn.Enabled) return json;
         cdn.Validate();
         var doc=(Map)serializer.DeserializeObject(json);
         var outbound=(Map)((object[])doc["outbounds"])[0];
-        if(cdn.Kind!=null)ConfigureManual(doc,outbound);
+        if(cdn.Kind!=null)ConfigureManual(doc,outbound,cdn);
         else {
         outbound["type"]=cdn.Https?"http":cdn.Trojan?"trojan":"vless";
         outbound["server"]=cdn.Server;
@@ -116,10 +119,31 @@ partial class PanelApp {
         }
         return serializer.Serialize(doc);
     }
-    static Process LaunchPc(string verb,string name) {
+    static string WithLoop(string json,string host,int port){
+        if(!Valid(host) && host!="localhost")throw new Exception("Enter a WebSocket Host such as local.example without a URL or port.");
+        var doc=(Map)serializer.DeserializeObject(json);
+        var ins=(object[])doc["inbounds"];
+        ((Map)ins[0])["tag"]="pc-input";
+        string id=Guid.NewGuid().ToString();
+        doc["inbounds"]=ins.Concat(new object[]{new {type="vless",tag="ws-input",listen="127.0.0.1",listen_port=port,
+            users=new[]{new {uuid=id}},transport=new {type="ws",path="/ws"}}}).ToArray();
+        doc["outbounds"]=((object[])doc["outbounds"]).Concat(new object[]{new {type="vless",tag="ws-loop",
+            server="127.0.0.1",server_port=port,uuid=id,transport=new {type="ws",path="/ws",headers=new {Host=host}}}}).ToArray();
+        var route=(Map)doc["route"];
+        route["rules"]=new object[]{new {inbound="pc-input",network="tcp",action="route",outbound="ws-loop"}}.Concat((object[])route["rules"]).ToArray();
+        return serializer.Serialize(doc);
+    }
+    static Process LaunchPc(string verb,string name,string loopHost=null) {
         string json;
         using(var reader=new StreamReader(Resource("profile")))
             json=ApplyCdn(reader.ReadToEnd().Replace("$SNI",name));
+        if(!UsingCdn && loopHost!=null){
+            var listener=new TcpListener(IPAddress.Loopback,0);
+            try{
+                listener.Start();
+                json=WithLoop(json,loopHost,((IPEndPoint)listener.LocalEndpoint).Port);
+            }finally{listener.Stop();}
+        }
         var start=new ProcessStartInfo(engine,verb+" -c stdin"){
             WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true};
         var process=Process.Start(start);
@@ -135,14 +159,14 @@ partial class PanelApp {
     void ShowMode(){
         Find<Button>("LocalOnly").Visibility=UsingCdn?Visibility.Visible:Visibility.Collapsed;
         Find<Button>("Mode").Content="Connection mode";
-        Find<TextBlock>("ModeTitle").Text=UsingCdn?(cdn.Kind!=null?cdn.Kind:cdn.Https?"HTTPS proxy":cdn.Protocol+"   /   WebSocket"):"Local   /   SNI";
-        Find<TextBlock>("ModeHint").Text=UsingCdn?cdn.Label+"   /   "+cdn.Host:"Stop the PC and phones to change this setting.";
-        domain.Visibility=reset.Visibility=UsingCdn?Visibility.Collapsed:Visibility.Visible;
+        Find<TextBlock>("ModeTitle").Text="Local SNI";
+        Find<TextBlock>("ModeHint").Text=UsingCdn?"Press play to switch to the local proxy.":"Stop the PC and phones to change this setting.";
+        DrawControls();
     }
     static CdnProfile ParseLink(string text) {
         Uri uri;
         if(text.Length>8192 || !Uri.TryCreate(text.Trim(),UriKind.Absolute,out uri)
-            || (uri.Scheme!="vless" && uri.Scheme!="trojan") || uri.Host.Length==0 || uri.AbsolutePath!="/")
+            || (uri.Scheme!="vless" && uri.Scheme!="trojan") || uri.Host.Length==0 || (uri.AbsolutePath!="/" && uri.AbsolutePath!=""))
             throw new FormatException("Copy one vless:// or trojan:// link from your provider.");
         var options=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         foreach(var part in uri.Query.TrimStart('?').Split('&')){
@@ -153,9 +177,17 @@ partial class PanelApp {
             options.Add(key,WebUtility.UrlDecode(pair[1]));
         }
         Func<string,string> get=key=>options.ContainsKey(key)?options[key]:"";
-        if(get("type")!="ws" || get("security")!="tls" ||
-            (get("encryption")!="" && get("encryption")!="none") || get("flow")!="")
-            throw new FormatException("Choose a WebSocket link with TLS and no flow.");
+        foreach(var key in new[]{"type","security","encryption","allowInsecure","insecure","headerType"})
+            if(options.ContainsKey(key))options[key]=options[key].ToLowerInvariant();
+        if(get("headerType")=="none")options.Remove("headerType");
+        if(get("insecure")=="false" || get("insecure")=="0")options.Remove("insecure");
+        if(get("type")!="ws")throw new FormatException("Unsupported transport. Choose WebSocket (type=ws).");
+        bool plain=uri.Scheme=="vless" && get("security")=="none";
+        if(plain && new[]{"sni","alpn","fp"}.Any(k=>get(k)!=""))throw new FormatException("TLS options conflict with security=none.");
+        if(!plain && get("security")!="tls")throw new FormatException("Choose a TLS link (security=tls).");
+        if(
+            (get("encryption")!="" && get("encryption")!="none") || (get("flow")!="" && get("flow")!="none"))
+            throw new FormatException("Choose a WebSocket link without flow or extra encryption.");
         if(options.Keys.Any(k=>!new[]{"type","security","encryption","flow","host","sni","path","alpn","allowInsecure","fp"}.Contains(k,StringComparer.OrdinalIgnoreCase))
             || (get("alpn")!="" && !get("alpn").Split(',').Contains("http/1.1"))
             || (get("allowInsecure")!="" && get("allowInsecure")!="0" && get("allowInsecure")!="false"))
@@ -168,13 +200,27 @@ partial class PanelApp {
             Trojan=uri.Scheme=="trojan",Id=Uri.UnescapeDataString(uri.UserInfo),
             Name=Uri.UnescapeDataString(uri.Fragment.TrimStart('#')),Path=get("path")==""?"/":get("path")
         };
-        profile.Validate();
+        if(plain)return ManualProfile(new System.Collections.Generic.Dictionary<string,string>{
+            {"Protocol",PlainWs},{"Name",profile.Name},{"Server",profile.Server},{"Port",profile.Port.ToString()},
+            {"UUID",profile.Id},{"WebSocket Host",host},{"WebSocket path",profile.Path}});
+        try{profile.Validate();}catch(Exception e){throw new FormatException(e.Message);}
         return profile;
     }
     static void CheckLink(){
         string link="vless://"+Guid.NewGuid().ToString()+"@192.0.2.1:8443?type=ws&security=tls&host=edge.example.org&path=%2Fa%3Fb%3D1#Demo";
         var p=ParseLink(link);
         if(p.Port!=8443 || p.Host!="edge.example.org" || p.Path!="/a?b=1")throw new Exception("Import test failed");
+        var original=cdn;
+        try{
+            cdn=ParseLink("vless://"+Guid.NewGuid()+"@server.example.org:2086/?encryption=none&flow=none&security=none&type=ws&host=host.example.org&headerType=none&path=%2fws#Demo");
+            Check(cdn.Host);
+            using(var reader=new StreamReader(Resource("profile"))){
+                var doc=(Map)serializer.DeserializeObject(ApplyCdn(reader.ReadToEnd()));
+                var ob=(Map)((object[])doc["outbounds"])[0];
+                var ws=(Map)ob["transport"];
+                if(ob.ContainsKey("tls") || (string)ob["type"]!="vless" || (int)ob["server_port"]!=2086 || (string)ws["path"]!="/ws" || (string)((Map)ws["headers"])["Host"]!="host.example.org")throw new Exception("Plain WS import failed");
+            }
+        }finally{cdn=original;}
         var split=ParseLink(link.Replace("host=","sni=other.example.org&host="));
         if(split.Host!="other.example.org" || split.EffectiveWsHost()!="edge.example.org")
             throw new Exception("Separate SNI and Host import failed");
@@ -189,7 +235,7 @@ partial class PanelApp {
             if((string)headers["Host"]!=split.WsHost || (string)((Map)outbound["tls"])["server_name"]!=split.Host)
                 throw new Exception("Separate outbound hostnames failed");
         }
-        foreach(string bad in new[]{link.Replace("tls","none"),link.Replace("ws","tcp")}){
+        foreach(string bad in new[]{link.Replace("tls","unknown"),link.Replace("ws","tcp")}){
             try{ParseLink(bad);}catch(FormatException){continue;}
             throw new Exception("Invalid link accepted");
         }
@@ -351,6 +397,13 @@ partial class PanelApp {
             try{
                 var link=Clipboard.GetText();
                 var p=ParseLink(link);
+                if(p.Kind==PlainWs){
+                    entries.Add(p);
+                    picker.Items.Refresh();
+                    picker.SelectedIndex=entries.Count-1;
+                    message.Text="No TLS. This proxy connection is unencrypted. Save mode to confirm.";
+                    return;
+                }
                 picker.SelectedIndex=-1;
                 populate(p);
                 message.Text="Imported as a new profile. Review before saving."+

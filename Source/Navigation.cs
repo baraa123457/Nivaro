@@ -28,7 +28,7 @@ partial class PanelApp {
             next.Selected=index;
             SaveProfile(next);
             ShowMode();
-            Navigate("Proxy");
+            Navigate(index<0?"Proxy":"Vpn");
         }catch(Exception e){MessageBox.Show(e.Message,"Nivaro");}
     }
     void Navigate(string page){
@@ -67,27 +67,35 @@ partial class PanelApp {
             row.Children.Add(label);
             list.Children.Add(row);
         }
-        Find<TextBlock>("ServerInfo").Text=data.Count==0?"Import a link or add a server to get started.":data.Count+" saved   /   Select Use to switch on the main page.";
+        Find<TextBlock>("ServerInfo").Text=data.Count==0?"Import a link or add a server to get started.":data.Count+" saved   /   Select Use, then press play.";
     }
-    void ImportServers(bool file){
-        if(!CanSwitch())return;
+    void ImportServers(bool file,string testInput=null){
+        string reason="";
         try{
             string input;
-            if(file){
+            if(selftest && testInput!=null)input=testInput;else if(file){
                 var open=new Microsoft.Win32.OpenFileDialog{Filter="Text files|*.txt;*.conf|All files|*.*"};
                 if(open.ShowDialog()!=true)return;
                 if(new FileInfo(open.FileName).Length>1048576)throw new Exception("Choose a file smaller than 1 MB.");
                 input=File.ReadAllText(open.FileName);
             }else input=Clipboard.GetText();
             if(input.Length>1048576)throw new Exception("Paste less than 1 MB.");
+            input=input.Trim().TrimStart('\uFEFF','\u200B');
+            if(!input.Contains("://")){
+                var encoded=String.Concat(input.Where(c=>!Char.IsWhiteSpace(c))).Replace('-','+').Replace('_','/');
+                try{
+                    var decoded=System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded.PadRight((encoded.Length+3)/4*4,'=')));
+                    if(decoded.Contains("://"))input=decoded;
+                }catch(FormatException){}
+            }
             var list=Profiles();
             int added=0,skipped=0;
             foreach(string item in input.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries)){
                 if(String.IsNullOrWhiteSpace(item))continue;
                 if(list.Count>=200){skipped++;continue;}
                 CdnProfile p;
-                try{p=ParseLink(item.Trim());}catch(Exception){skipped++;continue;}
-                if(list.Any(x=>x.Trojan==p.Trojan && x.Id==p.Id && x.Server==p.Server && x.Port==p.Port && x.Host==p.Host && x.EffectiveWsHost()==p.EffectiveWsHost() && x.Path==p.Path)){skipped++;continue;}
+                try{p=ParseLink(item.Trim().Trim('\u200B','\uFEFF','"'));}catch(Exception e){if(reason=="")reason=e is FormatException?e.Message:"Check the server, port and credentials.";skipped++;continue;}
+                if(list.Any(x=>x.Protocol==p.Protocol && x.Trojan==p.Trojan && x.Id==p.Id && x.Server==p.Server && x.Port==p.Port && x.Host==p.Host && x.EffectiveWsHost()==p.EffectiveWsHost() && x.Path==p.Path)){skipped++;continue;}
                 list.Add(p);added++;
             }
             if(added>0){
@@ -97,23 +105,44 @@ partial class PanelApp {
                 SaveProfile(next);
                 RefreshServers();
             }
-            Find<TextBlock>("ServerInfo").Text=added+" added   /   "+skipped+" skipped (duplicates, invalid or over 200)";
+            Find<TextBlock>("ServerInfo").Text=added+" added   /   "+skipped+" skipped. "+(reason!=""?reason:skipped>0?"Check for duplicates or the 200-profile limit.":"");
         }catch(Exception e){MessageBox.Show(e.Message,"Nivaro");}
     }
-    async Task PingServers(){
+    static string GoogleProbe(CdnProfile profile){
+        string config;
+        using(var reader=new StreamReader(Resource("profile"))){
+            var doc=(Dictionary<string,object>)serializer.DeserializeObject(ApplyCdn(reader.ReadToEnd(),profile));
+            doc.Remove("inbounds");
+            config=serializer.Serialize(doc);
+        }
+        var start=new ProcessStartInfo(engine,"tools fetch -c stdin -o internet https://www.google.com/generate_204"){
+            WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
+        var sw=Stopwatch.StartNew();
+        using(var proc=Process.Start(start)){
+            try{
+                proc.BeginOutputReadLine();proc.BeginErrorReadLine();
+                using(var input=proc.StandardInput)input.Write(config);
+                if(!proc.WaitForExit(10000))return "Google HTTPS timeout";
+                return proc.ExitCode==0?"Google HTTPS   "+sw.ElapsedMilliseconds+" ms":"Google HTTPS failed";
+            }finally{if(!proc.HasExited)proc.Kill();}
+        }
+    }
+    async Task PingServers(bool google=false){
         var b=Find<Button>("PingServers");
         var data=Profiles();
-        if(data.Count==0)return;
+        if(data.Count==0){Find<TextBlock>("ServerInfo").Text="Add a server first.";return;}
         var rows=Find<StackPanel>("Servers").Children.Cast<DockPanel>().ToArray();
-        b.IsEnabled=false;
+        b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=false;
         try{
-            using(var limit=new System.Threading.SemaphoreSlim(5)){
+            if(google)Verify(engine,"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6");
+            using(var limit=new System.Threading.SemaphoreSlim(google?3:5)){
                 await Task.WhenAll(data.Select(async (p,i)=>{
                     var text=(TextBlock)rows[i].Children.OfType<StackPanel>().Last().Children[2];
-                    if(p.Kind=="WireGuard"){text.Text="UDP endpoint";return;}
+                    if(!google && p.Kind=="WireGuard"){text.Text="UDP endpoint";return;}
                     await limit.WaitAsync();
                     try{
                         text.Text="Testing...";
+                        if(google){text.Text=await Task.Run(()=>GoogleProbe(p));return;}
                         using(var c=new TcpClient(AddressFamily.InterNetwork)){
                             var sw=Stopwatch.StartNew();
                             var t=c.ConnectAsync(p.Server,p.Port);
@@ -125,17 +154,20 @@ partial class PanelApp {
                     finally{limit.Release();}
                 }));
             }
-        }finally{b.IsEnabled=true;}
+        }catch(Exception){Find<TextBlock>("ServerInfo").Text="Could not run tests. Check the installation.";}
+        finally{b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=true;}
     }
     void SetupNavigation(){
         foreach(var page in new[]{"Proxy","Vpn","Phones","Quality"}){
             string id=page;
             Find<Button>(id+"Nav").Click+=delegate{Navigate(id);};
         }
+        Find<Button>("VpnToggle").Click+=delegate{ToggleRoute(true);};
         Find<Button>("LocalOnly").Click+=delegate{SelectMode(-1);};
         Find<Button>("ClipboardImport").Click+=delegate{ImportServers(false);};
         Find<Button>("FileImport").Click+=delegate{ImportServers(true);};
         Find<Button>("Manage").Click+=delegate{EditMode();RefreshServers();};
+        Find<Button>("GoogleServers").Click+=async delegate{await PingServers(true);};
         Find<Button>("PingServers").Click+=async delegate{await PingServers();};
         Navigate("Proxy");
     }

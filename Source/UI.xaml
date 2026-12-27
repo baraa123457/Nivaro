@@ -83,6 +83,21 @@
 <Border Width="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="265" CornerRadius="9" BorderBrush="#406179" BorderThickness="1" Background="#101F31" Padding="3" Margin="0,3,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer></Border>
 </Popup></Grid></ControlTemplate></Setter.Value></Setter>
 </Style>
+<Style x:Key="PlayButton" TargetType="Button">
+<Setter Property="Width" Value="56"/><Setter Property="Height" Value="56"/>
+<Setter Property="Margin" Value="14,4,4,4"/><Setter Property="Cursor" Value="Hand"/>
+<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+<Grid Background="Transparent">
+<Ellipse Name="Disc" Fill="#65E3BB"><Ellipse.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity=".45"/></Ellipse.Effect></Ellipse>
+<Path Name="Mark" Data="M0 0 L0 20 L17 10 Z" Margin="4,0,0,0" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="#091B20"/>
+</Grid>
+<ControlTemplate.Triggers>
+<Trigger Property="Tag" Value="stop"><Setter TargetName="Mark" Property="Data" Value="M0 0 H17 V17 H0 Z"/><Setter TargetName="Mark" Property="Margin" Value="0"/><Setter TargetName="Disc" Property="Fill" Value="#FFA07A"/></Trigger>
+<Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Disc" Property="Opacity" Value=".85"/></Trigger>
+<Trigger Property="IsPressed" Value="True"><Setter TargetName="Disc" Property="Opacity" Value=".75"/></Trigger>
+<Trigger Property="IsEnabled" Value="False"><Setter TargetName="Disc" Property="Fill" Value="#405367"/></Trigger>
+</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+</Style>
 </Window.Resources>
 <DockPanel>
 <Border DockPanel.Dock="Left" Background="#101D2D" Width="188" Padding="10,18">
@@ -94,25 +109,37 @@
 </Border>
 <ScrollViewer Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="24,16">
-<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.31" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.37" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
 <StackPanel Name="ProxyPage">
 <Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
-<StackPanel>
-<StackPanel Orientation="Horizontal"><Ellipse Name="Light" Width="11" Height="11" Fill="#91A4BE" Margin="0,3,10,0"/><TextBlock Name="State" Text="Stopped" FontWeight="SemiBold" FontSize="21"/></StackPanel>
-<TextBlock Name="Detail" TextWrapping="Wrap" MinHeight="26" Foreground="#BBCBE1" Margin="0,5,0,8" Text="Phones can run independently while this window is open."/>
-<Button Name="Toggle" Content="Start PC proxy" Height="44" FontSize="16"/>
-</StackPanel></Border>
+<DockPanel><Button Name="Toggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
+<StackPanel VerticalAlignment="Center">
+<StackPanel Orientation="Horizontal"><Ellipse Name="Light" Width="11" Height="11" Fill="#91A4BE" Margin="0,3,10,0"/><TextBlock Name="State" Text="Local proxy" FontWeight="SemiBold" FontSize="21"/></StackPanel>
+<TextBlock Name="Detail" TextWrapping="Wrap" Foreground="#BBCBE1" Margin="0,5,0,0" Text="Stopped"/>
+</StackPanel></DockPanel></Border>
 <DockPanel><Button DockPanel.Dock="Right" Name="Mode" Background="#25475D" Foreground="#A9F1DC" Margin="6,0,0,0"/><Button DockPanel.Dock="Right" Name="Reset" Content="Clear" Background="#22324B" Foreground="#CAF0FF" FontSize="12"/><TextBlock Name="ModeTitle" Text="SNI" VerticalAlignment="Center" FontWeight="SemiBold"/></DockPanel>
 <TextBox Name="Domain" Margin="0,6,0,4" FontSize="16" Text="" MaxLength="253"/>
 <TextBlock Name="ModeHint" TextWrapping="Wrap" Text="Stop the PC and phones to change this setting." FontSize="12" Foreground="#A8BCD6"/>
 <Button Name="LocalOnly" Content="Switch to Local proxy" Margin="0,12,0,0" Background="#BCD6FF"/>
+<Border Background="#162336" CornerRadius="14" Padding="16,12" Margin="0,12,0,0">
+<StackPanel Name="LoopSettings">
+<CheckBox Name="LoopEnabled" Content="Local WebSocket" Foreground="White" FontWeight="SemiBold"/>
+<StackPanel Name="LoopFields" Visibility="Collapsed">
+<TextBlock Text="Custom Host" Margin="0,10,0,4"/>
+<TextBox Name="LoopHost" MaxLength="253"/>
+<TextBlock Text="PC TCP only · Host stays on 127.0.0.1. External connections and UDP keep their normal routes." TextWrapping="Wrap" Foreground="#A8BCD6" FontSize="12" Margin="0,6,0,0"/>
+</StackPanel></StackPanel></Border>
 <DockPanel Margin="0,12,0,0"><Button DockPanel.Dock="Right" Name="Log" Content="Stability log" Background="#BCD6FF"/><TextBlock Name="Health" Foreground="#BBF4E2" FontSize="13" VerticalAlignment="Center" Text="Checks while connected"/></DockPanel>
 </StackPanel>
 <StackPanel Name="VpnPage" Visibility="Collapsed">
+<Border Background="#162336" CornerRadius="16" Padding="20,12" Margin="0,10,0,0">
+<DockPanel><Button Name="VpnToggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
+<StackPanel VerticalAlignment="Center"><TextBlock Name="VpnName" Text="VPN" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+<TextBlock Name="VpnStatus" Foreground="#BBCBE1" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></DockPanel></Border>
 <DockPanel Margin="0,16,0,12"><Button Name="Manual" Content="+ Manual" DockPanel.Dock="Right" Margin="6,0,0,0"/><Button Name="Manage" Content="Manage profiles" DockPanel.Dock="Right"/><TextBlock Text="VPN servers" FontSize="20" FontWeight="SemiBold"/></DockPanel>
 <UniformGrid Columns="2"><Button Name="ClipboardImport" Content="Import from clipboard" Background="#BCD6FF" Margin="0,0,4,0"/><Button Name="FileImport" Content="Import from file" Background="#BCD6FF" Margin="4,0,0,0"/></UniformGrid>
-<Button Name="PingServers" Content="Ping all servers · TCP" Background="#25475D" Foreground="#A9F1DC" Margin="0,8"/>
-<TextBlock Text="VLESS or Trojan over WebSocket + TLS · One link per line" TextWrapping="Wrap" Foreground="#A8BCD6" FontSize="12"/>
+<UniformGrid Columns="2" Margin="0,8"><Button Name="GoogleServers" Content="Test all · Google HTTPS" Margin="0,0,4,0" ToolTip="Includes startup and TLS through each saved server."/><Button Name="PingServers" Content="Ping all · TCP" Background="#25475D" Foreground="#A9F1DC" Margin="4,0,0,0"/></UniformGrid>
+<TextBlock Text="VLESS WS with or without TLS, Trojan WS with TLS · One link per line" TextWrapping="Wrap" Foreground="#A8BCD6" FontSize="12"/>
 <TextBlock Name="ServerInfo" TextWrapping="Wrap" Margin="0,6"/>
 <Border Background="#162336" CornerRadius="14" Padding="14,6"><StackPanel Name="Servers"/></Border>
 </StackPanel>

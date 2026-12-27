@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.31.0")]
-[assembly: AssemblyInformationalVersion("0.8.31")]
-[assembly: AssemblyFileVersion("0.8.31.0")]
+[assembly: AssemblyVersion("0.8.37.0")]
+[assembly: AssemblyInformationalVersion("0.8.37")]
+[assembly: AssemblyFileVersion("0.8.37.0")]
 partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ partial class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,31);
+ static readonly Version Release=new Version(0,8,37);
  static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
@@ -203,7 +203,7 @@ partial class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.31  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.37  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -316,12 +316,12 @@ partial class PanelApp {
  lastRx=rx;lastTx=tx;lastSample=now;return result;
  }catch(NetworkInformationException){lastSample=0;return "Ethernet unavailable";}
  }
- static void Check(string domain){
+ static void Check(string domain,string loopHost=null){
  if(!UsingCdn && !Valid(domain))throw new Exception("Enter a hostname like speedtest.net without https:// or a path.");
  Verify(engine,"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6");
  Verify(Path.Combine(root,"libcronet.dll"),"605AF9EFEB8DAEAB3926F6C3F34E0F075EDF31645E2952BE2E2A5DCA13A97FC2");
 
- using(var p=LaunchPc("check",domain)){if(!p.WaitForExit(8000)||p.ExitCode!=0)throw new Exception("Configuration check failed.");}
+ using(var p=LaunchPc("check",domain,loopHost)){if(!p.WaitForExit(8000)||p.ExitCode!=0)throw new Exception("Configuration check failed.");}
  }
 
  Window w; TextBox domain,target; Button toggle,reset,ping; TextBlock state,detail,result,info;
@@ -330,12 +330,52 @@ partial class PanelApp {
  T Find<T>(string s) where T:class{return (T)w.FindName(s);}
  static bool Active(){return NetworkInterface.GetAllNetworkInterfaces().Any(n=>n.Name=="PCProxy" && n.OperationalStatus==OperationalStatus.Up);}
  static bool Conflict(){return Active() || NetworkInterface.GetAllNetworkInterfaces().Any(n=>n.OperationalStatus==OperationalStatus.Up && n.Description.StartsWith("TAP-Windows",StringComparison.OrdinalIgnoreCase)) || Process.GetProcessesByName("sing-box").Length>0;}
+ bool vpnPageActive;
+ string pcState="Stopped",pcMessage="";
+ void DrawControls(){
+     var vpn=Find<Button>("VpnToggle");
+     Find<StackPanel>("LoopSettings").IsEnabled=child==null;
+     bool localRunning=child!=null&&!vpnPageActive;
+     bool vpnRunning=child!=null&&vpnPageActive;
+     toggle.Tag=localRunning?"stop":"play";
+     vpn.Tag=vpnRunning?"stop":"play";
+     toggle.IsEnabled=!vpnRunning;
+     vpn.IsEnabled=!localRunning;
+     toggle.ToolTip=localRunning?"Stop local proxy":"Start local proxy";
+     vpn.ToolTip=vpnRunning?"Stop VPN":"Start selected VPN";
+     System.Windows.Automation.AutomationProperties.SetName(toggle,(string)toggle.ToolTip);
+     System.Windows.Automation.AutomationProperties.SetName(vpn,(string)vpn.ToolTip);
+     state.Text=localRunning?pcState:"Local proxy";
+     detail.Text=vpnRunning?"Stop VPN on the VPN page first.":vpnPageActive?"Stopped":pcState+"  "+pcMessage;
+     Find<TextBlock>("VpnName").Text=UsingCdn?"VPN   /   "+cdn.Label:"VPN";
+     Find<TextBlock>("VpnStatus").Text=localRunning?"Stop the local proxy first.":!UsingCdn?"Select a server using Use.":vpnPageActive?pcState+"  "+pcMessage:"Ready to start";
+ }
+ void ToggleRoute(bool vpn){
+     if(busy)return;
+     busy=true;
+     try{
+         if(child!=null){
+             if(vpn==vpnPageActive)StopPC();
+             return;
+         }
+         if(vpn&&!UsingCdn){MessageBox.Show("Select Use beside a VPN server first.","Nivaro");return;}
+         if(!vpn&&UsingCdn){
+             if(!Valid(domain.Text.Trim().ToLowerInvariant())){domain.Focus();MessageBox.Show("Enter a local SNI hostname first.","Nivaro");return;}
+             if(!CanSwitch())return;
+             SelectMode(-1);
+             if(UsingCdn)return;
+         }
+         vpnPageActive=vpn;
+         Click();
+     }catch(Exception e){Status("Action failed",e.Message,false);}
+     finally{busy=false;}
+ }
  void Status(string s,string msg,bool on){
- mobile.IsEnabled=true;state.Text=s; detail.Text=msg;
- Find<System.Windows.Shapes.Ellipse>("Light").Fill=on?Brushes.Aquamarine:Brushes.LightSteelBlue;
- domain.IsEnabled=reset.IsEnabled=child==null&&!devices.Any(x=>x.wanted);
- toggle.Content=child==null?"Start PC proxy":"Stop PC only";
- toggle.Background=child==null?Brushes.Aquamarine:Brushes.LightSalmon;
+     mobile.IsEnabled=true;
+     pcState=s;pcMessage=msg;
+     Find<System.Windows.Shapes.Ellipse>("Light").Fill=on&&!vpnPageActive?Brushes.Aquamarine:Brushes.LightSteelBlue;
+     domain.IsEnabled=reset.IsEnabled=child==null&&!devices.Any(x=>x.wanted);
+     DrawControls();
  }
  [DllImport("kernel32.dll")] static extern bool AttachConsole(uint pid);
  [DllImport("kernel32.dll")] static extern bool FreeConsole();
@@ -644,9 +684,11 @@ partial class PanelApp {
  if(child!=null){StopPC();return;}
  if(OtherEngine()){Status("Another tunnel is active","Stop the earlier version or disconnect the other tunnel first. Nivaro will leave it running.",false);return;}
  string s=UsingCdn?cdn.Host:domain.Text.Trim().ToLowerInvariant();
- Check(s);currentDomain=s;
+ string host=!UsingCdn && Find<CheckBox>("LoopEnabled").IsChecked==true?Find<TextBox>("LoopHost").Text.Trim().ToLowerInvariant():null;
+ Check(s,host);currentDomain=s;
  if(!UsingCdn)File.WriteAllText(setting,s);
- child=LaunchPc("run",s);Log(UsingCdn?"PC remote proxy engine started":"PC local engine started");tries=0;
+ child=LaunchPc("run",s,host);Log(UsingCdn?"PC remote proxy engine started":host==null?"PC local engine started":"PC local WebSocket started");tries=0;
+ if(!UsingCdn)try{Directory.CreateDirectory(storage);File.WriteAllText(Path.Combine(storage,"local-ws.txt"),host??"");}catch(IOException){Log("Could not save WebSocket preference");}
  Status("Starting","Waiting for the PCProxy adapter...",false);timer.Start();
  }
  void Tick(){
@@ -867,6 +909,14 @@ partial class PanelApp {
  }
  PanelApp(){
  using(var stream=Resource("ui"))w=(Window)XamlReader.Load(stream);
+ var loop=Find<CheckBox>("LoopEnabled");
+ loop.Checked+=delegate{Find<StackPanel>("LoopFields").Visibility=Visibility.Visible;};
+ loop.Unchecked+=delegate{Find<StackPanel>("LoopFields").Visibility=Visibility.Collapsed;};
+ string loopFile=Path.Combine(storage,"local-ws.txt");
+ if(!selftest && File.Exists(loopFile)){
+     string host=File.ReadAllText(loopFile).Trim();
+     if(host=="localhost"||Valid(host)){Find<TextBox>("LoopHost").Text=host;loop.IsChecked=true;}
+ }
  domain=Find<TextBox>("Domain");target=Find<TextBox>("Target");toggle=Find<Button>("Toggle");reset=Find<Button>("Reset");ping=Find<Button>("Ping");
  state=Find<TextBlock>("State");detail=Find<TextBlock>("Detail");info=Find<TextBlock>("Info");result=Find<TextBlock>("Result");
  if(!selftest&&File.Exists(setting)){string s=File.ReadAllText(setting).Trim();if(Valid(s))domain.Text=s;}
@@ -880,7 +930,7 @@ partial class PanelApp {
  Find<Button>("Mode").Click+=delegate{EditMode();};
  reset.Click+=delegate{domain.Clear();if(!selftest&&File.Exists(setting))File.Delete(setting);};
  ping.Click+=async delegate{await RunPing();};
- toggle.Click+=delegate{if(busy)return;busy=true;try{Click();}catch(Exception e){Status("Action failed",e.Message,false);}finally{busy=false;}};
+ toggle.Click+=delegate{ToggleRoute(false);};
  timer.Interval=TimeSpan.FromMilliseconds(500);timer.Tick+=delegate{Tick();};
  if(!selftest){Log("Nivaro opened");timer.Start();w.Loaded+=delegate{GithubUpdate();};}w.Closing+=delegate{Stop();Log("Nivaro closed");};
  if(OtherEngine())Status("Another tunnel is active","Stop the earlier version or disconnect the other tunnel before starting Nivaro.",false);
@@ -895,13 +945,23 @@ partial class PanelApp {
  if(panel.domain.Text!=""||panel.target.Text!="")throw new Exception("Fresh fields must be blank");
  var handle=new System.Windows.Interop.WindowInteropHelper(panel.w).EnsureHandle();
  Check("speedtest.net");
+ Check("example.org","local.example");
  var tempKeys=KeyPair().Concat(KeyPair()).ToArray();if(panel.devices.Count!=1||!panel.selected.monitor)throw new Exception("Initial phone state");
  foreach(int id in new[]{0,4,244,MaxCount-1}){var testPhone=new Device{id=id};Validate(tempKeys,"speedtest.net",testPhone);testPhone.monitor=true;Validate(tempKeys,"speedtest.net",testPhone);}
   if(DomainFrom("router: sniffed protocol: tls, domain: hello.example.org")!="hello.example.org"||DomainFrom("router: sniffed protocol: http, domain: example.org/private")!=null)throw new Exception("Domain parser failed");
  SaveProfile(new CdnProfile{Enabled=true,Server="edge.example.org",Host="edge.example.org",Port=443,Id=Guid.NewGuid().ToString(),Path="/test"});
  cdn=LoadProfile();
  panel.ShowMode();
- CheckLink();panel.Navigate("Vpn");panel.Navigate("Phones");panel.Navigate("Quality");panel.Navigate("Proxy");panel.EditMode();
+ CheckLink();
+ panel.vpnPageActive=true;
+ panel.child=Process.GetCurrentProcess();
+ panel.DrawControls();
+ if(panel.toggle.IsEnabled || (string)panel.Find<Button>("VpnToggle").Tag!="stop")throw new Exception("VPN control state");
+ panel.vpnPageActive=false;
+ panel.DrawControls();
+ if(panel.Find<Button>("VpnToggle").IsEnabled || (string)panel.toggle.Tag!="stop")throw new Exception("Proxy control state");
+ panel.child.Dispose();panel.child=null;panel.DrawControls();
+ panel.Navigate("Vpn");panel.Navigate("Phones");panel.Navigate("Quality");panel.Navigate("Proxy");panel.EditMode();
  Check(cdn.Host);
  Validate(tempKeys,cdn.Host,panel.selected);
  cdn.Server="192.0.2.1";
@@ -947,6 +1007,18 @@ partial class PanelApp {
  }
  cdn=beforeManual;
  panel.ManualEditor("WireGuard");
+ panel.child=Process.GetCurrentProcess();
+ var initialCount=panel.Profiles().Count;
+ var sampleLink="vless://"+Guid.NewGuid().ToString()+"@edge.example.org:443?type=WS&security=TLS&headerType=none&insecure=0#Test";
+ panel.ImportServers(false,Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(sampleLink)));
+ panel.ImportServers(false,sampleLink);
+ var countBefore=panel.Profiles().Count;
+ if(countBefore!=initialCount+1 || LoadProfile().Server!=beforeManual.Server)throw new Exception("Active import failed");
+ panel.ManualEditor("SOCKS5");
+ panel.child=null;
+ var persisted=LoadProfile();
+ if(persisted.Saved.Length!=countBefore+1 || persisted.Saved.Last().Name!="Save test" || persisted.Server!=beforeManual.Server || panel.Find<StackPanel>("Servers").Children.Count!=countBefore+1)throw new Exception("Manual save failed");
+ cdn=beforeManual;
  cdn.Enabled=false;
  SaveProfile(cdn);
  if(LoadProfile().Enabled)throw new Exception("Mode persistence failed");
@@ -995,14 +1067,3 @@ partial class PanelApp {
  }catch(Exception e){if(test)File.WriteAllText("check.txt",e.ToString());else MessageBox.Show(e.Message,"Nivaro");return 1;}
  }
 }
-
-
-
-
-
-
-
-
-
-
-

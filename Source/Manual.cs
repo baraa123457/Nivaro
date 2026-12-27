@@ -9,9 +9,11 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 using Fields=System.Collections.Generic.Dictionary<string,string>;
 
 partial class PanelApp {
-    static readonly string[] ManualTypes={"VMess","VLESS","SOCKS5","Trojan","Shadowsocks","Shadowsocks2022","WireGuard","SSH","HTTPS"};
+    const string PlainWs="VLESS WS (no TLS)";
+    static readonly string[] ManualTypes={"VMess","VLESS",PlainWs,"SOCKS5","Trojan","Shadowsocks","Shadowsocks2022","WireGuard","SSH","HTTPS"};
     static string[] Keys(string type){
         switch(type){
+            case PlainWs:return new[]{"UUID","WebSocket Host","WebSocket path"};
             case "VMess":case "VLESS":return new[]{"UUID","TLS hostname","WebSocket Host","WebSocket path"};
             case "Trojan":return new[]{"Password","TLS hostname","WebSocket Host","WebSocket path"};
             case "SOCKS5":return new[]{"Username","Password"};
@@ -50,6 +52,8 @@ partial class PanelApp {
         if(!ManualTypes.Contains(p.Kind)||p.Options==null)throw new Exception("Unsupported profile.");
         var f=p.Options;
         Guid id;
+        if(p.Kind==PlainWs && (!Guid.TryParseExact(p.Id,"D",out id)||id==Guid.Empty||!Valid(p.EffectiveWsHost())||String.IsNullOrEmpty(p.Path)||!p.Path.StartsWith("/")||p.Path.Any(c=>c<=32||c>=127||c=='#')))
+            throw new Exception("Check UUID, WebSocket host and path.");
         if(p.Kind=="VMess" && (!Guid.TryParse(p.Id,out id)||id==Guid.Empty||!Valid(p.Host)||!Valid(p.EffectiveWsHost())||!p.Path.StartsWith("/")))
             throw new Exception("Check UUID, TLS hostname, WebSocket host and path.");
         if(p.Kind=="SOCKS5" && (String.IsNullOrEmpty(p.Username)!=String.IsNullOrEmpty(p.Password)))
@@ -61,11 +65,17 @@ partial class PanelApp {
         if(p.Kind=="WireGuard" && Keys(p.Kind).Take(3).Any(k=>Value(f,k)==""))
             throw new Exception("Enter the tunnel address and both keys.");
     }
-    static void ConfigureManual(Map doc,Map outbound){
+    static void ConfigureManual(Map doc,Map outbound,CdnProfile cdn){
         var f=cdn.Options;
         outbound["server"]=cdn.Server;
         outbound["server_port"]=cdn.Port;
         switch(cdn.Kind){
+            case PlainWs:
+                outbound["type"]="vless";
+                outbound["uuid"]=cdn.Id;
+                outbound.Remove("tls");
+                outbound["transport"]=new {type="ws",path=cdn.Path,headers=new {Host=cdn.EffectiveWsHost()}};
+                break;
             case "VMess":
                 outbound["type"]="vmess";outbound["security"]="auto";
                 outbound["uuid"]=cdn.Id;
@@ -98,7 +108,7 @@ partial class PanelApp {
         }
     }
     void ManualEditor(string kind,int index=-1){
-        if(!CanSwitch())return;
+        if(index>=0 && UsingCdn && cdn.Selected==index && !CanSwitch())return;
         var list=Profiles();
         var values=index>=0?list[index].Options:new Fields();
         var win=new Window{Owner=w,Title="Nivaro   /   "+kind,Width=440,SizeToContent=SizeToContent.Height,
@@ -122,7 +132,7 @@ partial class PanelApp {
             }
         }
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,12),Foreground=Brushes.LightSteelBlue,
-            Text=json?"Use the field names from the manual form. Credentials are visible in JSON.":"Save to the server list, then select Use to activate."};
+            Text=kind==PlainWs?"No TLS. The proxy connection is unencrypted.":json?"Use the field names from the manual form. Credentials are visible in JSON.":"Save to the server list, then select Use to activate."};
         stack.Children.Add(status);
         var save=new Button{Content="Save profile"};
         stack.Children.Add(save);
@@ -142,7 +152,14 @@ partial class PanelApp {
             }catch(Exception e){status.Text=json?"Invalid profile. Check the JSON fields and protocol.":e.Message;}
         };
         ThemeTitle(win);
-        if(selftest)win.ContentRendered+=delegate{win.Close();};
+        if(selftest)win.ContentRendered+=delegate{
+            if(kind=="SOCKS5"){
+                var inputs=stack.Children.OfType<TextBox>().ToArray();
+                inputs[0].Text="Save test";inputs[1].Text="proxy.example.org";inputs[2].Text="1080";
+                save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            if(win.IsVisible)win.Close();
+        };
         win.ShowDialog();
     }
     void SetupManual(){

@@ -1,11 +1,11 @@
-# Nivaro 0.8.31
+# Nivaro 0.8.37
 
 Windows x64 desktop panel for a local IPv4 tunnel and individually paired WireGuard phones. The PC tunnel and phone listeners can run independently. The SNI and ping fields use rounded borders with keyboard focus highlighting.
 
 ## Install
-Download the Windows x64 MSI or portable ZIP from [Releases](https://github.com/baraa123457/Nivaro/releases/latest). Close earlier versions first. The MSI installs for the current Windows user with Start menu and desktop shortcuts. Uninstall through Windows Settings. Saved profiles and phone identities stay on the PC.
+Download the Windows x64 Setup EXE, MSI or portable ZIP from [Releases](https://github.com/baraa123457/Nivaro/releases/latest). Close earlier versions first. The EXE lets you choose a folder and launch after installation. The MSI installs for the current Windows user with Start menu and desktop shortcuts. Uninstall through Windows Settings. Saved profiles and phone identities stay on the PC.
 
-Open VPN > + Manual to create a profile, or import VLESS and Trojan WebSocket TLS links. Select Use and start the PC tunnel. Local mode requires an SNI hostname. Enter a target before testing packet loss.
+Open VPN > + Manual to create a profile, or import VLESS WebSocket links with or without TLS and Trojan WebSocket TLS links. Select Use and press play on VPN. Press play on Proxy to start Local mode. Stop the active tunnel before switching. Local mode requires an SNI hostname. Enter a target before testing packet loss.
 
 ## Build on Windows
 
@@ -38,3 +38,6 @@ PC and phone connections use the selected mode. Local mode rejects UDP 443. HTTP
 Nivaro checks public releases on startup without a token. Click the version button to check again or browse other versions. Shift-click Update to select a trusted local ZIP. Online updates check the GitHub SHA-256 digest and extract beside the running version. Start the new executable manually.
 
 For maintainers, update the source and executable version first, then change VERSION on main to publish the Windows package.
+
+
+Local WebSocket is optional. Its custom Host stays on the PC. UDP follows the usual route. Google HTTPS testing measures the full request through each saved server, including startup.
