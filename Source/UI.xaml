@@ -109,7 +109,7 @@
 </Border>
 <ScrollViewer Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="24,16">
-<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.37" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.38" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
 <StackPanel Name="ProxyPage">
 <Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
 <DockPanel><Button Name="Toggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
@@ -126,7 +126,7 @@
 <CheckBox Name="LoopEnabled" Content="Local WebSocket" Foreground="White" FontWeight="SemiBold"/>
 <StackPanel Name="LoopFields" Visibility="Collapsed">
 <TextBlock Text="Custom Host" Margin="0,10,0,4"/>
-<TextBox Name="LoopHost" MaxLength="253"/>
+<TextBox Name="LoopHost" MaxLength="253" ToolTip="Numeric labels and a final dot are allowed. Enter the host only, without a port or path."/>
 <TextBlock Text="PC TCP only · Host stays on 127.0.0.1. External connections and UDP keep their normal routes." TextWrapping="Wrap" Foreground="#A8BCD6" FontSize="12" Margin="0,6,0,0"/>
 </StackPanel></StackPanel></Border>
 <DockPanel Margin="0,12,0,0"><Button DockPanel.Dock="Right" Name="Log" Content="Stability log" Background="#BCD6FF"/><TextBlock Name="Health" Foreground="#BBF4E2" FontSize="13" VerticalAlignment="Center" Text="Checks while connected"/></DockPanel>

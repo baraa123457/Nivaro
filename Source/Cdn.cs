@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using System;
 using System.IO;
 using System.Linq;
@@ -119,8 +120,14 @@ partial class PanelApp {
         }
         return serializer.Serialize(doc);
     }
+    static bool ValidLoopHost(string host){
+        if(String.IsNullOrEmpty(host) || host.Length>253)return false;
+        if(host.EndsWith(".",StringComparison.Ordinal))host=host.Substring(0,host.Length-1);
+        return host=="localhost" || (host.Contains(".") && host.Split('.').All(label=>
+            Regex.IsMatch(label,@"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z")));
+    }
     static string WithLoop(string json,string host,int port){
-        if(!Valid(host) && host!="localhost")throw new Exception("Enter a WebSocket Host such as local.example without a URL or port.");
+        if(!ValidLoopHost(host))throw new Exception("Enter a WebSocket Host such as local.example without a URL or port.");
         var doc=(Map)serializer.DeserializeObject(json);
         var ins=(object[])doc["inbounds"];
         ((Map)ins[0])["tag"]="pc-input";

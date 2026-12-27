@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.37.0")]
-[assembly: AssemblyInformationalVersion("0.8.37")]
-[assembly: AssemblyFileVersion("0.8.37.0")]
+[assembly: AssemblyVersion("0.8.38.0")]
+[assembly: AssemblyInformationalVersion("0.8.38")]
+[assembly: AssemblyFileVersion("0.8.38.0")]
 partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ partial class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,37);
+ static readonly Version Release=new Version(0,8,38);
  static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
@@ -203,7 +203,7 @@ partial class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.37  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.38  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -915,7 +915,7 @@ partial class PanelApp {
  string loopFile=Path.Combine(storage,"local-ws.txt");
  if(!selftest && File.Exists(loopFile)){
      string host=File.ReadAllText(loopFile).Trim();
-     if(host=="localhost"||Valid(host)){Find<TextBox>("LoopHost").Text=host;loop.IsChecked=true;}
+     if(ValidLoopHost(host)){Find<TextBox>("LoopHost").Text=host;loop.IsChecked=true;}
  }
  domain=Find<TextBox>("Domain");target=Find<TextBox>("Target");toggle=Find<Button>("Toggle");reset=Find<Button>("Reset");ping=Find<Button>("Ping");
  state=Find<TextBlock>("State");detail=Find<TextBlock>("Detail");info=Find<TextBlock>("Info");result=Find<TextBlock>("Result");
@@ -946,6 +946,10 @@ partial class PanelApp {
  var handle=new System.Windows.Interop.WindowInteropHelper(panel.w).EnsureHandle();
  Check("speedtest.net");
  Check("example.org","local.example");
+ Check("example.org","local.example.1.127.1.1");
+ Check("example.org","local.example.1.127.1.1.");
+ foreach(string invalid in new[]{"","bad..host","localhost:80","bad.host..","a.b\r\nX-Test: 1","https://a.b","a.b/path",new string('a',64)+".test"})
+     if(ValidLoopHost(invalid))throw new Exception("Invalid local Host accepted");
  var tempKeys=KeyPair().Concat(KeyPair()).ToArray();if(panel.devices.Count!=1||!panel.selected.monitor)throw new Exception("Initial phone state");
  foreach(int id in new[]{0,4,244,MaxCount-1}){var testPhone=new Device{id=id};Validate(tempKeys,"speedtest.net",testPhone);testPhone.monitor=true;Validate(tempKeys,"speedtest.net",testPhone);}
   if(DomainFrom("router: sniffed protocol: tls, domain: hello.example.org")!="hello.example.org"||DomainFrom("router: sniffed protocol: http, domain: example.org/private")!=null)throw new Exception("Domain parser failed");
