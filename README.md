@@ -1,4 +1,4 @@
-# Nivaro 0.8.38
+# Nivaro 0.8.40
 
 Windows x64 desktop panel for a local IPv4 tunnel and individually paired WireGuard phones. The PC tunnel and phone listeners can run independently. The SNI and ping fields use rounded borders with keyboard focus highlighting.
 
@@ -35,9 +35,11 @@ PC and phone connections use the selected mode. Local mode rejects UDP 443. HTTP
 
 ## Updates
 
-Nivaro checks public releases on startup without a token. Click the version button to check again or browse other versions. Shift-click Update to select a trusted local ZIP. Online updates check the GitHub SHA-256 digest and extract beside the running version. Start the new executable manually.
+Nivaro checks public releases on startup without a token. Click the version button to check again or browse other versions. Shift-click Update to select a trusted local ZIP. Online updates check the GitHub SHA-256 digest and stage the package inside the running folder. Choose Restart & update to replace that copy in place. Active tunnels stop on restart.
 
 For maintainers, update the source and executable version first, then change VERSION on main to publish the Windows package.
 
 
 Local WebSocket is optional. Its custom Host stays on the PC. UDP follows the usual route. Google HTTPS testing measures the full request through each saved server, including startup.
+
+Share copies one profile including its credentials. Only share with trusted recipients. Ping all tests DNS over HTTPS via Google (8.8.8.8) through each profile. Blank ping fields use 8.8.8.8.

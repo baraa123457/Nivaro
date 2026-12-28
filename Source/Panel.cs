@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.38.0")]
-[assembly: AssemblyInformationalVersion("0.8.38")]
-[assembly: AssemblyFileVersion("0.8.38.0")]
+[assembly: AssemblyVersion("0.8.40.0")]
+[assembly: AssemblyInformationalVersion("0.8.40")]
+[assembly: AssemblyFileVersion("0.8.40.0")]
 partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,8 +35,12 @@ partial class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,38);
- static string ExtractUpdate(string zip,string parent,Version current,Version expected=null){
+ static readonly Version Release=new Version(0,8,40);
+ sealed class PendingUpdate{
+     public string Id,Folder,Digest;
+     public Version Version;
+ }
+ static PendingUpdate ExtractUpdate(string zip,Version current,Version expected=null){
  using(var ar=System.IO.Compression.ZipFile.OpenRead(zip)){
  if(ar.Entries.Count>200)throw new Exception("Unexpected archive size.");
  var names=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -55,22 +59,62 @@ partial class PanelApp {
  files.Add(rel,item);}
  foreach(var name in new[]{"Nivaro.exe","sing-box.exe","libcronet.dll","SNI.json","LICENSE"})if(!files.ContainsKey(name)||files[name].Length==0)throw new Exception("Incomplete Nivaro release.");
  if(expected!=null&&version!=expected)throw new Exception("Release tag mismatch.");if(version<=current)throw new Exception("This package is version "+version+". Choose a version newer than "+current+".");
- var path=Path.Combine(parent,"Nivaro-"+version);
- if(Directory.Exists(path)||File.Exists(path))throw new Exception("That version already exists in this folder.");
- var stage=Path.Combine(parent,"Nivaro-"+Guid.NewGuid().ToString("N"));
- Directory.CreateDirectory(stage);
+ var id=Guid.NewGuid().ToString("N");
+ var folder=Path.Combine(NivaroUpdate.Target,".nivaro-"+id);
+ var stage=Path.Combine(folder,"new");
+ NivaroUpdate.Record("Preparing "+version);
  try{
- Directory.CreateDirectory(Path.Combine(stage,"Source"));
+ Directory.CreateDirectory(stage);
+ var allowed=new System.Collections.Generic.HashSet<string>(NivaroUpdate.Managed(),StringComparer.OrdinalIgnoreCase);
  foreach(var file in files){
+ if(!allowed.Contains(file.Key))continue;
  string target=Path.Combine(stage,file.Key);
+ Directory.CreateDirectory(Path.GetDirectoryName(target));
  using(var stream=file.Value.Open())using(var dest=new FileStream(target,FileMode.CreateNew,FileAccess.Write)){
  byte[] buf=new byte[65536];int read;long done=0;
  while((read=stream.Read(buf,0,buf.Length))>0){done+=read;if(done>file.Value.Length)throw new Exception("Invalid file length.");dest.Write(buf,0,read);}
  if(done!=file.Value.Length)throw new Exception("Truncated archive.");}}
  var meta=FileVersionInfo.GetVersionInfo(Path.Combine(stage,"Nivaro.exe"));if(new Version(meta.FileMajorPart,meta.FileMinorPart,meta.FileBuildPart)!=version)throw new Exception("Application version does not match the ZIP.");
- Directory.Move(stage,path);return path;
- }finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
+ return new PendingUpdate{Id=id,Folder=folder,Digest=NivaroUpdate.Manifest(stage),Version=version};
+ }catch(Exception e){
+ NivaroUpdate.Cleanup(folder);
+ if(e is UnauthorizedAccessException || e is IOException)throw new IOException("Cannot stage update in "+NivaroUpdate.Target+". Check write permissions and free space. "+e.Message,e);
+ throw;
+ }
  }}
+ PendingUpdate ready;
+ bool closing,handedOff;
+ void Offer(PendingUpdate update){
+     if(closing){NivaroUpdate.Cleanup(update.Folder);return;}
+     if(ready!=null)NivaroUpdate.Cleanup(ready.Folder);
+     ready=update;
+     restartButton.Content="Restart & update to v"+update.Version;
+     restartButton.Visibility=Visibility.Visible;
+     ShowStatus("Verified. Restarting will stop the PC and phone connections.");
+ }
+ void ApplyReady(){
+     if(ready==null||closing||!checkRelease.IsEnabled)return;
+     if(MessageBox.Show(w,"Replace Nivaro in this folder and restart?\n"+NivaroUpdate.Target+"\n\nActive tunnels will stop. Settings and profiles will be kept.",
+        "Nivaro v"+ready.Version,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+     try{
+         var helper=Path.Combine(NivaroUpdate.Target,"Nivaro.Update.exe");
+         var temp=Path.Combine(ready.Folder,"worker.tmp");
+         using(var input=Resource("worker"))
+         using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write))input.CopyTo(output);
+         if(File.Exists(helper))File.Replace(temp,helper,null);else File.Move(temp,helper);
+         using(var started=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.ManualReset,NivaroUpdate.EventName(ready.Id))){
+             string args=Process.GetCurrentProcess().Id+" "+ready.Id+" "+ready.Digest+" "+ready.Version;
+             using(var worker=Process.Start(new ProcessStartInfo(helper,args){WorkingDirectory=NivaroUpdate.Target,UseShellExecute=false})){
+                 if(!started.WaitOne(10000))throw new IOException("Updater did not start. No application files were replaced.");
+             }
+         }
+         handedOff=true;
+         w.Close();
+     }catch(Exception ex){
+         NivaroUpdate.Record("Handoff failed: "+ex.Message);
+         MessageBox.Show(w,"Cannot update "+NivaroUpdate.Target+". Check write permissions. "+ex.Message,"Nivaro update");
+     }
+ }
  const string Api="https://api.github.com/repos/baraa123457/Nivaro/releases/";
 
  class Asset {public string name {get;set;} public long id {get;set;} public string digest {get;set;} public long size {get;set;} }
@@ -105,7 +149,7 @@ partial class PanelApp {
  file.Position=0;using(var hash=SHA256.Create()){
  if(file.Length!=a.size||"sha256:"+BitConverter.ToString(hash.ComputeHash(file)).Replace("-","").ToLowerInvariant()!=a.digest)throw new Exception("Download failed SHA-256 verification.");}
  }
- static string Download(Version selectedVersion){
+ static PendingUpdate Download(Version selectedVersion){
  ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
  Version version;Asset a;
  using(var response=Request(selectedVersion==null?"latest":"tags/v"+selectedVersion,false))
@@ -122,14 +166,14 @@ partial class PanelApp {
  byte[] buf=new byte[65536];int count;
  while((count=input.Read(buf,0,buf.Length))>0){if(file.Position+count>a.size)throw new Exception("Unexpected download size.");file.Write(buf,0,count);}
  Verify(file,a);}
- return ExtractUpdate(zip,new DirectoryInfo(root).Parent.FullName,selectedVersion==null?Release:new Version(0,0,0),version);
+ return ExtractUpdate(zip,selectedVersion==null?Release:new Version(0,0,0),version);
  }finally{File.Delete(zip);}
  }
  System.Windows.Controls.Primitives.Popup releaseMenu;
  TextBlock updateStatus;
- Button checkRelease,otherRelease,showFolder;
+ Button checkRelease,otherRelease,restartButton;
  StackPanel versions;
- string readyFolder;
+
  Button MenuAction(string text,Action action){
  var button=new Button{Content=text,Background=new SolidColorBrush(Color.FromRgb(30,45,63)),Foreground=Brushes.White,FontSize=14,Margin=new Thickness(0,3,0,3),Style=(Style)w.Resources[typeof(Button)]};
  button.Click+=delegate{action();};return button;
@@ -145,8 +189,8 @@ partial class PanelApp {
  updateStatus=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new Thickness(4,9,4,4)};
  body.Children.Add(updateStatus);
 
- showFolder=MenuAction("Open downloaded folder",delegate{if(Directory.Exists(readyFolder))Process.Start("explorer.exe","\""+readyFolder+"\"");});
- showFolder.Visibility=Visibility.Collapsed;body.Children.Add(showFolder);
+ restartButton=MenuAction("Restart & update",ApplyReady);
+ restartButton.Visibility=Visibility.Collapsed;body.Children.Add(restartButton);
  releaseMenu=new System.Windows.Controls.Primitives.Popup{PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,HorizontalOffset=-140,VerticalOffset=6,AllowsTransparency=true,StaysOpen=false,PopupAnimation=System.Windows.Controls.Primitives.PopupAnimation.Fade,
  Child=new Border{Width=286,Background=new SolidColorBrush(Color.FromRgb(15,24,37)),BorderBrush=new SolidColorBrush(Color.FromRgb(58,80,104)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),Padding=new Thickness(14),Child=body}};
  releaseMenu.Closed+=delegate{anchor.IsEnabled=true;};
@@ -174,7 +218,7 @@ partial class PanelApp {
  bool available=entry.assets!=null&&entry.assets.Any(a=>a.name=="Nivaro-"+v+".zip");
  var row=MenuAction("v"+v+(installed?"   Installed":available?"   Download":"   Source only"),()=>GithubUpdate(false,v));
  row.IsEnabled=available&&!installed;versions.Children.Add(row);}
- ShowStatus(versions.Children.Count==0?"No stable releases found.":"Downloads are extracted into separate folders.");
+ ShowStatus(versions.Children.Count==0?"No stable releases found.":"Selected releases replace this installation after restart.");
  }
  async void GithubUpdate(bool list=false,Version selectedVersion=null){
  if(!checkRelease.IsEnabled)return;
@@ -186,10 +230,9 @@ partial class PanelApp {
 
  ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
  if(list){var json=await Task.Run(()=>Metadata("?per_page=20"));ListVersions(json);return;}
- string folder=await Task.Run(()=>Download(selectedVersion));
+ var folder=await Task.Run(()=>Download(selectedVersion));
  if(folder==null){ShowStatus("You have the latest available version.");return;}
- readyFolder=folder;showFolder.Visibility=Visibility.Visible;
- ShowStatus("Verified "+Path.GetFileName(folder)+". Open the folder and launch Nivaro.exe when ready.");
+ Offer(folder);
  }catch(WebException e){
  var res=e.Response as HttpWebResponse;int status=res==null?0:(int)res.StatusCode;if(res!=null)res.Dispose();
  if(status==401||status==403||status==404){
@@ -199,22 +242,23 @@ partial class PanelApp {
  }catch(Exception e){ShowStatus(e.Message,true);}
  finally{
  checkRelease.IsEnabled=otherRelease.IsEnabled=true;
- if(readyFolder!=null)label.Text="Update ready";else if(label.Text=="Checking…")label.Text="Check for updates";}
+ if(ready!=null)label.Text="Update ready";else if(label.Text=="Checking…")label.Text="Check for updates";}
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.38  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.40  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
- if(MessageBox.Show(w,"Extract this update beside the current folder? Your running connections will stay active. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
- button.IsEnabled=false;Find<TextBlock>("UpdateLabel").Text="Checking…";
+ if(MessageBox.Show(w,"Prepare this in-place update? You can choose when to restart. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+ button.IsEnabled=checkRelease.IsEnabled=otherRelease.IsEnabled=false;
+ Find<TextBlock>("UpdateLabel").Text="Checking…";
  try{
- string folder=await Task.Run(()=>ExtractUpdate(zip,new DirectoryInfo(root).Parent.FullName,Release));
- MessageBox.Show(w,"Ready in "+folder+"\n\nWhen convenient, close this version and open Nivaro.exe in the new folder. Your saved phone pairings remain available.","Update ready");
- Process.Start("explorer.exe","\""+folder+"\"");
+ var package=await Task.Run(()=>ExtractUpdate(zip,Release));
+ Offer(package);
  }catch(Exception e){MessageBox.Show(w,e.Message,"Nivaro update");}
- finally{button.IsEnabled=true;Find<TextBlock>("UpdateLabel").Text="Check for updates";}}
-
+ finally{button.IsEnabled=checkRelease.IsEnabled=otherRelease.IsEnabled=true;Find<TextBlock>("UpdateLabel").Text=ready==null?"Check for updates":"Update ready";}
+ if(ready!=null&&!closing)releaseMenu.IsOpen=true;
+ }
 
  static string storage=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Nivaro");
  static string logfile=Path.Combine(storage,"stability.log");
@@ -295,7 +339,7 @@ partial class PanelApp {
  }else if(!UsingCdn && !Valid(currentDomain))throw new Exception("Start the PC proxy once.");
  }
 
- static string root=AppDomain.CurrentDomain.BaseDirectory;
+ static string root=NivaroUpdate.Target;
  static string engine=Path.Combine(root,"sing-box.exe");
 
  static string setting=Path.Combine(root,"LastSNI.txt");
@@ -763,7 +807,7 @@ partial class PanelApp {
   }
  }
  static async Task<IPAddress> ResolveTargetAsync(string rawHost){
-  string host=(rawHost??"").Trim().ToLowerInvariant();
+  string host=(rawHost??"").Trim().ToLowerInvariant();if(host=="")host="8.8.8.8";
   IPAddress ip;
   if(!IPAddress.TryParse(host,out ip)){
    if(!Valid(host))throw new Exception("Enter an IPv4 address or hostname.");
@@ -806,7 +850,7 @@ partial class PanelApp {
   }
   liveToggle.IsEnabled=false;
   try{
-   string raw=target.Text.Trim();
+   string raw=target.Text.Trim();if(raw=="")raw="8.8.8.8";
    liveTargetIp=await ResolveTargetAsync(raw);
    liveTargetHost=raw;
    ResetLiveStats();
@@ -932,7 +976,23 @@ partial class PanelApp {
  ping.Click+=async delegate{await RunPing();};
  toggle.Click+=delegate{ToggleRoute(false);};
  timer.Interval=TimeSpan.FromMilliseconds(500);timer.Tick+=delegate{Tick();};
- if(!selftest){Log("Nivaro opened");timer.Start();w.Loaded+=delegate{GithubUpdate();};}w.Closing+=delegate{Stop();Log("Nivaro closed");};
+ if(!selftest){
+     Log("Nivaro opened");timer.Start();
+     NivaroUpdate.Record("Running v"+Release);
+     w.Loaded+=delegate{
+         var args=Environment.GetCommandLineArgs();
+         Guid token;
+         if(args.Length==3 && args[1]=="--updated" && Guid.TryParseExact(args[2],"N",out token)){
+             try{using(var signal=System.Threading.EventWaitHandle.OpenExisting(NivaroUpdate.EventName(args[2])+"Ready"))signal.Set();}
+             catch(System.Threading.WaitHandleCannotBeOpenedException){}
+         }else GithubUpdate();
+     };
+ }
+ w.Closing+=delegate{
+     closing=true;
+     if(ready!=null&&!handedOff)NivaroUpdate.Cleanup(ready.Folder);
+     Stop();Log("Nivaro closed");
+ };
  if(OtherEngine())Status("Another tunnel is active","Stop the earlier version or disconnect the other tunnel before starting Nivaro.",false);
  }
  [STAThread] static int Main(string[] args){
@@ -1001,6 +1061,9 @@ partial class PanelApp {
  {"Server host key","ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI"+new string('A',43)}};
  try{
  cdn=ManualProfile(sample);
+ var shared=ShareText(cdn);
+ var restored=ReadShare(shared);
+ if(restored.Protocol!=cdn.Protocol || ShareText(restored)!=shared)throw new Exception("Share import mismatch");
  cdn.Saved=new[]{cdn.CopyEntry()};
  SaveProfile(cdn);
  cdn=LoadProfile();
@@ -1016,6 +1079,11 @@ partial class PanelApp {
  var sampleLink="vless://"+Guid.NewGuid().ToString()+"@edge.example.org:443?type=WS&security=TLS&headerType=none&insecure=0#Test";
  panel.ImportServers(false,Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(sampleLink)));
  panel.ImportServers(false,sampleLink);
+ if(args.Contains("--google-test")){
+ var ok=GoogleProbe(new CdnProfile());
+ var bad=GoogleProbe(ManualProfile(new System.Collections.Generic.Dictionary<string,string>{{"Protocol","SOCKS5"},{"Server","127.0.0.1"},{"Port","1"}}));
+ File.WriteAllText("dns-test.txt",ok+" / "+bad);
+ }
  var countBefore=panel.Profiles().Count;
  if(countBefore!=initialCount+1 || LoadProfile().Server!=beforeManual.Server)throw new Exception("Active import failed");
  panel.ManualEditor("SOCKS5");
@@ -1065,7 +1133,7 @@ partial class PanelApp {
  panel.selected.wanted=true;panel.StopPC();if(!panel.selected.wanted)throw new Exception("PC-only stop failed");
  panel.selected.monitor=false;panel.DisablePhone(panel.selected,"Off");panel.chooser.SelectedIndex=0;
  if(!panel.selected.monitor||panel.devices[5].monitor)throw new Exception("Per-phone controls failed");
- panel.target.Text="1.1.1.1";panel.w.Dispatcher.InvokeAsync(async delegate{await panel.RunPing();Log(await Probe());if(!File.ReadAllText(logfile).Contains("Internet TCP"))throw new Exception("Log test failed");File.Delete(logfile);File.Delete(NamesPath);Directory.Delete(storage);File.WriteAllText("check.txt",panel.state.Text+" "+panel.result.Text+" "+panel.info.Text);app.Shutdown();});
+ panel.target.Text="";panel.w.Dispatcher.InvokeAsync(async delegate{await panel.RunPing();Log(await Probe());if(!File.ReadAllText(logfile).Contains("Internet TCP"))throw new Exception("Log test failed");File.Delete(logfile);File.Delete(NamesPath);Directory.Delete(storage);File.WriteAllText("check.txt",panel.state.Text+" "+panel.result.Text+" "+panel.info.Text);app.Shutdown();});
  app.Run();return 0;}
  return app.Run(panel.w);
  }catch(Exception e){if(test)File.WriteAllText("check.txt",e.ToString());else MessageBox.Show(e.Message,"Nivaro");return 1;}

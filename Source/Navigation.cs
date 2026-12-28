@@ -42,6 +42,36 @@ partial class PanelApp {
         Find<ScrollViewer>("Pages").ScrollToTop();
         if(page=="Vpn")RefreshServers();
     }
+    static string ShareText(CdnProfile p){
+        p.Validate();
+        if(p.Https || (p.Kind!=null && p.Kind!=PlainWs)){
+            var fields=new Dictionary<string,string>{{"Protocol",p.Protocol},{"Name",p.Name??""},
+                {"Server",p.Server},{"Port",p.Port.ToString()}};
+            if(p.Https){
+                fields["TLS hostname"]=p.Host;fields["Username"]=p.Username??"";fields["Password"]=p.Password??"";
+            }else foreach(string key in Keys(p.Kind))fields[key]=Value(p.Options,key);
+            return serializer.Serialize(fields);
+        }
+        bool plain=p.Kind==PlainWs;
+        return (p.Trojan?"trojan://":"vless://")+Uri.EscapeDataString(p.Id)+"@"+p.Server+":"+p.Port+
+            "/?type=ws"+(p.Trojan?"":"&encryption=none")+(plain?"&security=none":"&security=tls&sni="+Uri.EscapeDataString(p.Host))+
+            "&host="+Uri.EscapeDataString(p.EffectiveWsHost())+"&path="+Uri.EscapeDataString(p.Path)+"#"+Uri.EscapeDataString(p.Name??"");
+    }
+    static CdnProfile ReadShare(string text){
+        if(!text.StartsWith("{"))return ParseLink(text);
+        return ManualProfile(serializer.Deserialize<Dictionary<string,string>>(text));
+    }
+    void ShareServer(CdnProfile p){
+        var status=Find<TextBlock>("ServerInfo");
+        try{
+            string value=ShareText(p);
+            string format=value.StartsWith("{")?"Nivaro JSON":"VPN link";
+            if(MessageBox.Show(w,"Copy "+format+" for "+p.Label+"?\n\nIt contains access credentials and may be saved in clipboard history. Only share it with a trusted device.",
+                "Share VPN",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            Clipboard.SetText(value);
+            status.Text=format+" copied. On the other device, choose Import from clipboard.";
+        }catch(Exception){status.Text="Could not copy this profile. Check the settings and try again.";}
+    }
     void RefreshServers(){
         var list=Find<StackPanel>("Servers");
         list.Children.Clear();
@@ -60,6 +90,10 @@ partial class PanelApp {
                 DockPanel.SetDock(edit,Dock.Right);
                 row.Children.Add(edit);
             }
+            var share=new Button{Content="Share",ToolTip="Copy this VPN profile",Margin=new Thickness(0,0,6,0),VerticalAlignment=VerticalAlignment.Center,Background=Brushes.LightSteelBlue};
+            share.Click+=delegate{ShareServer(p);};
+            DockPanel.SetDock(share,Dock.Right);
+            row.Children.Add(share);
             var label=new StackPanel{Margin=new Thickness(0,0,10,0)};
             label.Children.Add(new TextBlock{Text=p.Label,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis});
             label.Children.Add(new TextBlock{Text=p.Protocol+"   /   "+p.Server+"  "+p.Port,Foreground=Brushes.LightSteelBlue,TextTrimming=TextTrimming.CharacterEllipsis});
@@ -94,8 +128,8 @@ partial class PanelApp {
                 if(String.IsNullOrWhiteSpace(item))continue;
                 if(list.Count>=200){skipped++;continue;}
                 CdnProfile p;
-                try{p=ParseLink(item.Trim().Trim('\u200B','\uFEFF','"'));}catch(Exception e){if(reason=="")reason=e is FormatException?e.Message:"Check the server, port and credentials.";skipped++;continue;}
-                if(list.Any(x=>x.Protocol==p.Protocol && x.Trojan==p.Trojan && x.Id==p.Id && x.Server==p.Server && x.Port==p.Port && x.Host==p.Host && x.EffectiveWsHost()==p.EffectiveWsHost() && x.Path==p.Path)){skipped++;continue;}
+                try{p=ReadShare(item.Trim().Trim('\u200B','\uFEFF','"'));}catch(Exception e){if(reason=="")reason=e is FormatException?e.Message:"Check the server, port and credentials.";skipped++;continue;}
+                if(list.Any(x=>x.Protocol==p.Protocol && (p.Kind!=null && p.Kind!=PlainWs || p.Https ? ShareText(x)==ShareText(p) : x.Id==p.Id && x.Server==p.Server && x.Port==p.Port && (p.Kind==PlainWs || x.Host==p.Host) && x.EffectiveWsHost()==p.EffectiveWsHost() && x.Path==p.Path))){skipped++;continue;}
                 list.Add(p);added++;
             }
             if(added>0){
@@ -115,18 +149,28 @@ partial class PanelApp {
             doc.Remove("inbounds");
             config=serializer.Serialize(doc);
         }
-        var start=new ProcessStartInfo(engine,"tools fetch -c stdin -o internet https://www.google.com/generate_204"){
+        var start=new ProcessStartInfo(engine,"tools fetch -c stdin -o internet https://8.8.8.8/resolve?name=example.com&type=A"){
             WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
         var sw=Stopwatch.StartNew();
         using(var proc=Process.Start(start)){
             try{
-                proc.BeginOutputReadLine();proc.BeginErrorReadLine();
+                var response=proc.StandardOutput.ReadToEndAsync();proc.BeginErrorReadLine();
                 using(var input=proc.StandardInput)input.Write(config);
-                if(!proc.WaitForExit(10000))return "Google HTTPS timeout";
-                return proc.ExitCode==0?"Google HTTPS   "+sw.ElapsedMilliseconds+" ms":"Google HTTPS failed";
+                if(!proc.WaitForExit(10000))return "Google DNS timeout";
+                if(proc.ExitCode==0){
+                    foreach(string line in response.Result.Split('\n')){
+                        if(!line.TrimStart().StartsWith("{"))continue;
+                        var answer=serializer.Deserialize<DnsResult>(line);
+                        if(answer.Status==0 && answer.Answer!=null && answer.Answer.Any(a=>a.type==1 && a.name=="example.com."))
+                            return "Google DNS   "+sw.ElapsedMilliseconds+" ms";
+                    }
+                }
+                return "Google DNS failed";
             }finally{if(!proc.HasExited)proc.Kill();}
         }
     }
+    public class DnsResult { public int? Status {get;set;} public DnsRecord[] Answer {get;set;} }
+    public class DnsRecord { public int type {get;set;} public string name {get;set;} }
     async Task PingServers(bool google=false){
         var b=Find<Button>("PingServers");
         var data=Profiles();
