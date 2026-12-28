@@ -24,7 +24,7 @@ def wait(fn):
 class Feed(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path=='/latest':
-            data=json.dumps(dict(tag_name='v0.8.42',assets=[dict(id=123,name='Nivaro-0.8.42.zip',size=len(payload),digest='sha256:'+hashlib.sha256(payload).hexdigest())])).encode()
+            data=json.dumps(dict(tag_name='v0.8.43',assets=[dict(id=123,name='Nivaro-0.8.43.zip',size=len(payload),digest='sha256:'+hashlib.sha256(payload).hexdigest())])).encode()
         elif self.path=='/assets/123':data=payload
         else:self.send_error(404);return
         self.send_response(200);self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
@@ -37,20 +37,18 @@ def build(version):
         if f in ('sing-box.exe','libcronet.dll'): (d/f).write_bytes(b'test placeholder')
         else: shutil.copy2(f,d)
     p=d/'Source/Panel.cs'
-    s=p.read_text(encoding='utf-8-sig').replace('0.8.42',version).replace('Version(0,8,42)','Version('+version.replace('.',',')+')')
+    s=p.read_text(encoding='utf-8-sig').replace('0.8.43',version).replace('Version(0,8,43)','Version('+version.replace('.',',')+')')
     s=s.replace('https://api.github.com/repos/baraa123457/Nivaro/releases/',f'http://127.0.0.1:{feed.server_port}/')
     # Only the disposable fixtures bypass elevation, prompts and real user data.
     s=s.replace('Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)','@"'+str(profile)+'"')
     s=s.replace('if(!test&&!new WindowsPrincipal','if(false&&!test&&!new WindowsPrincipal')
-    s=s[:s.index('     if(MessageBox.Show(w,"Replace Nivaro')]+s[s.index('     try{\n         var helper='):]
     s=s.replace('MessageBox.Show(w,"Cannot update "', 'File.AppendAllText(Path.Combine(root,"failure.txt"),"Cannot update "').replace('ex.Message,"Nivaro update");','ex.Message);')
-    s=s.replace('}else GithubUpdate();','''}
+    s=s.replace('}else GithubUpdate(background:true);','''}
          File.AppendAllText(Path.Combine(root,"opened.txt"),Release+" "+domain.Text+" "+Directory.GetCurrentDirectory()+Environment.NewLine);
          if(File.Exists(Path.Combine(root,"go"))){
              File.Delete(Path.Combine(root,"go"));
-             checkRelease.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+             Find<Button>("Update").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
          }else w.Dispatcher.InvokeAsync(()=>w.Close());''')
-    s=s.replace(' Offer(folder);',' Offer(folder);w.Dispatcher.InvokeAsync(()=>restartButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));')
     s=s.replace('updateStatus.Text=message;', 'File.AppendAllText(Path.Combine(root,"flow.txt"),message+"\\n");updateStatus.Text=message;')
     p.write_text(s,encoding='utf8')
     p=d/'Source/Updater.cs'
@@ -62,11 +60,11 @@ def build(version):
     ps('& .\\Rebuild.ps1;exit $LASTEXITCODE',d)
     return d
 old=build('0.8.39')
-new=build('0.8.42')
+new=build('0.8.43')
 z=top/'feed.zip'
 with zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED) as out:
-    for f in files:out.write(new/f,'Nivaro-0.8.42/'+f)
-    out.writestr('Nivaro-0.8.42/LastSNI.txt','must-not-overwrite.example')
+    for f in files:out.write(new/f,'Nivaro-0.8.43/'+f)
+    out.writestr('Nivaro-0.8.43/LastSNI.txt','must-not-overwrite.example')
 payload=z.read_bytes()
 s=(old/'Setup.wxs').read_text(encoding='utf-8-sig')
 for guid in ['A94559AC-630A-40D3-8547-50B6D73D69BE','0F338102-0437-4FCD-B84E-4C60DBFD154C']:
@@ -107,12 +105,13 @@ try:
     assert (profile/'Nivaro/local-ws.txt').read_text()=='custom.example'
     assert digest(shortcut)==linkhash
     start()
-    wait(lambda:opened.read_text().count('0.8.42 kept.example')>=2)
+    wait(lambda:opened.read_text().count('0.8.43 kept.example')>=2)
     print(opened.read_text())
     print('PASS same path, unchanged shortcut, new version, preserved settings, single copy')
 finally:
     feed.shutdown()
     time.sleep(1)
     sp.run(['msiexec.exe','/x',msi,'/qn','/norestart'],check=True)
+
 
 

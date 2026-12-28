@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.42.0")]
-[assembly: AssemblyInformationalVersion("0.8.42")]
-[assembly: AssemblyFileVersion("0.8.42.0")]
+[assembly: AssemblyVersion("0.8.43.0")]
+[assembly: AssemblyInformationalVersion("0.8.43")]
+[assembly: AssemblyFileVersion("0.8.43.0")]
 partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ partial class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,42);
+ static readonly Version Release=new Version(0,8,43);
  sealed class PendingUpdate{
      public string Id,Folder,Digest;
      public Version Version;
@@ -92,9 +92,10 @@ partial class PanelApp {
      restartButton.Visibility=Visibility.Visible;
      ShowStatus("Verified. Restarting will stop the PC and phone connections.");
  }
- void ApplyReady(){
+ void ApplyReady(){ApplyReady(true);}
+ void ApplyReady(bool confirm){
      if(ready==null||closing||!checkRelease.IsEnabled)return;
-     if(MessageBox.Show(w,"Replace Nivaro in this folder and restart?\n"+NivaroUpdate.Target+"\n\nActive tunnels will stop. Settings and profiles will be kept.",
+     if(confirm && MessageBox.Show(w,"Replace Nivaro in this folder and restart?\n"+NivaroUpdate.Target+"\n\nActive tunnels will stop. Settings and profiles will be kept.",
         "Nivaro v"+ready.Version,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
      try{
          var helper=Path.Combine(NivaroUpdate.Target,"Nivaro.Update.exe");
@@ -196,7 +197,8 @@ partial class PanelApp {
  releaseMenu.Closed+=delegate{anchor.IsEnabled=true;};
  anchor.Click+=delegate{
  if((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift)!=0){if(checkRelease.IsEnabled)UpdateApp(anchor);return;}
- releaseMenu.IsOpen=true;};
+ releaseMenu.IsOpen=true;GithubUpdate();};
+ anchor.PreviewMouseRightButtonUp+=delegate(object sender,System.Windows.Input.MouseButtonEventArgs e){e.Handled=true;releaseMenu.IsOpen=true;};
  w.Deactivated+=delegate{releaseMenu.IsOpen=false;};
  }
  void ShowStatus(string message,bool error=false){
@@ -220,10 +222,15 @@ partial class PanelApp {
  row.IsEnabled=available&&!installed;versions.Children.Add(row);}
  ShowStatus(versions.Children.Count==0?"No stable releases found.":"Selected releases replace this installation after restart.");
  }
- async void GithubUpdate(bool list=false,Version selectedVersion=null){
+ bool checkingLatest,installRequested;
+ async void GithubUpdate(bool list=false,Version selectedVersion=null,bool background=false){
+ bool latest=!list && selectedVersion==null;
+ if(latest && !background && checkingLatest){installRequested=true;return;}
  if(!checkRelease.IsEnabled)return;
  checkRelease.IsEnabled=otherRelease.IsEnabled=false;
  versions.Children.Clear();
+ checkingLatest=latest;
+ installRequested=latest&&!background;
  var label=Find<TextBlock>("UpdateLabel");
  label.Text="Checking…";ShowStatus(list?"Loading versions…":selectedVersion==null?"Checking for updates…":"Downloading v"+selectedVersion+"…");
  try{
@@ -233,6 +240,7 @@ partial class PanelApp {
  var folder=await Task.Run(()=>Download(selectedVersion));
  if(folder==null){ShowStatus("You have the latest available version.");return;}
  Offer(folder);
+ if(installRequested && !closing){checkRelease.IsEnabled=true;ApplyReady(false);}
  }catch(WebException e){
  var res=e.Response as HttpWebResponse;int status=res==null?0:(int)res.StatusCode;if(res!=null)res.Dispose();
  if(status==401||status==403||status==404){
@@ -242,11 +250,12 @@ partial class PanelApp {
  }catch(Exception e){ShowStatus(e.Message,true);}
  finally{
  checkRelease.IsEnabled=otherRelease.IsEnabled=true;
+ checkingLatest=installRequested=false;
  if(ready!=null)label.Text="Update ready";else if(label.Text=="Checking…")label.Text="Check for updates";}
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.42  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.43  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Prepare this in-place update? You can choose when to restart. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -382,6 +391,7 @@ partial class PanelApp {
      bool localRunning=child!=null&&!vpnPageActive;
      bool vpnRunning=child!=null&&vpnPageActive;
      toggle.Tag=localRunning?"stop":"play";
+     ShowStopAll();
      vpn.Visibility=vpnRunning?Visibility.Collapsed:Visibility.Visible;
      Find<Button>("StopPcVpn").Visibility=vpnRunning?Visibility.Visible:Visibility.Collapsed;
      vpn.Tag=vpnRunning?"stop":"play";
@@ -586,7 +596,11 @@ partial class PanelApp {
  Button allPhones, disableAll;
  System.Collections.Generic.Queue<Device> pending=new System.Collections.Generic.Queue<Device>();
  int failed;
+ void ShowStopAll(){
+     Find<Button>("StopEverything").Visibility=child!=null||pending.Count>0||devices.Any(d=>d.wanted||d.wg!=null)?Visibility.Visible:Visibility.Collapsed;
+ }
  void BulkState(){
+ ShowStopAll();
  disableAll.IsEnabled=pending.Count>0 || devices.Any(x=>x.wanted);
  bool available=devices.Any(x=>!x.wanted);
  allPhones.IsEnabled=pending.Count==0&&available;
@@ -601,15 +615,25 @@ partial class PanelApp {
  Paint();
  if(pending.Count==0&&failed>0&&!selftest)MessageBox.Show(failed+" phone(s) could not start. Select each phone to check its status.","Nivaro");
  }
+ void StopPhones(){
+     pending.Clear();
+     foreach(var phone in devices.Where(x=>x.wanted||x.wg!=null).ToArray())
+         DisablePhone(phone,"Off. Disconnect WireGuard on this phone.");
+     Paint();
+ }
  void SetupPhone(){
  allPhones=Find<Button>("AllPhones");
  disableAll=Find<Button>("DisableAll");
- disableAll.Click+=delegate{
-     pending.Clear();
-     foreach(var phone in devices.Where(x=>x.wanted).ToArray())
-         DisablePhone(phone,"Off. Disconnect WireGuard on this phone.");
-     Paint();
+ Find<Button>("StopEverything").Click+=delegate{
+     if(busy)return;
+     busy=true;
+     try{
+         StopPhones();
+         StopPC();
+         Status("All stopped","PC and phone listeners off.",false);
+     }finally{busy=false;}
  };
+ disableAll.Click+=delegate{StopPhones();};
  allPhones.Click+=delegate{
  if(pending.Count!=0)return;
  failed=0;foreach(var item in devices.Where(x=>!x.wanted))pending.Enqueue(item);
@@ -987,7 +1011,7 @@ partial class PanelApp {
          if(args.Length==3 && args[1]=="--updated" && Guid.TryParseExact(args[2],"N",out token)){
              try{using(var signal=System.Threading.EventWaitHandle.OpenExisting(NivaroUpdate.EventName(args[2])+"Ready"))signal.Set();}
              catch(System.Threading.WaitHandleCannotBeOpenedException){}
-         }else GithubUpdate();
+         }else GithubUpdate(background:true);
      };
  }
  w.Closing+=delegate{
@@ -1142,11 +1166,21 @@ partial class PanelApp {
  using(var phoneProc=Process.Start(mock))
  using(var pcProc=Process.Start(mock)){
      try{
-         panel.selected.wg=phoneProc;
+         panel.selected.wg=Process.GetProcessById(phoneProc.Id);
          panel.vpnPageActive=true;panel.child=Process.GetProcessById(pcProc.Id);panel.DrawControls();
          if(stopVpn.Visibility!=Visibility.Visible)throw new Exception("Missing PC VPN stop");
          stopVpn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-         if(!pcProc.WaitForExit(3000)||panel.child!=null||!panel.selected.wanted||panel.selected.wg!=phoneProc||phoneProc.HasExited||stopVpn.Visibility!=Visibility.Collapsed||panel.Find<Button>("VpnToggle").Visibility!=Visibility.Visible)throw new Exception("PC-only stop failed");
+         if(!pcProc.WaitForExit(3000)||panel.child!=null||!panel.selected.wanted||panel.selected.wg.Id!=phoneProc.Id||phoneProc.HasExited||stopVpn.Visibility!=Visibility.Collapsed||panel.Find<Button>("VpnToggle").Visibility!=Visibility.Visible)throw new Exception("PC-only stop failed");
+         var stopAll=panel.Find<Button>("StopEverything");
+         if(stopAll.Visibility!=Visibility.Visible)throw new Exception("Missing phones-only stop all");
+         using(var secondPc=Process.Start(mock)){
+             try{
+                 panel.child=Process.GetProcessById(secondPc.Id);
+                 panel.pending.Enqueue(panel.devices[1]);panel.DrawControls();
+                 stopAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                 if(!phoneProc.WaitForExit(3000)||!secondPc.WaitForExit(3000)||panel.child!=null||panel.pending.Count!=0||panel.devices.Any(d=>d.wanted||d.wg!=null)||stopAll.Visibility!=Visibility.Collapsed)throw new Exception("Stop all failed");
+             }finally{if(!secondPc.HasExited)secondPc.Kill();}
+         }
      }finally{
          panel.selected.wg=null;panel.vpnPageActive=false;
          if(!phoneProc.HasExited)phoneProc.Kill();
