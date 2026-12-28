@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -32,7 +32,7 @@ partial class PanelApp {
         }catch(Exception e){MessageBox.Show(e.Message,"Nivaro");}
     }
     void Navigate(string page){
-        foreach(var id in new[]{"Proxy","Vpn","Phones","Quality"}){
+        foreach(var id in new[]{"Proxy","Vpn","Phones","Quality","Ping"}){
             var active=id==page;
             Find<StackPanel>(id+"Page").Visibility=active?Visibility.Visible:Visibility.Collapsed;
             var b=Find<Button>(id+"Nav");
@@ -97,7 +97,7 @@ partial class PanelApp {
             var label=new StackPanel{Margin=new Thickness(0,0,10,0)};
             label.Children.Add(new TextBlock{Text=p.Label,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis});
             label.Children.Add(new TextBlock{Text=p.Protocol+"   /   "+p.Server+"  "+p.Port,Foreground=Brushes.LightSteelBlue,TextTrimming=TextTrimming.CharacterEllipsis});
-            label.Children.Add(new TextBlock{Text="",Foreground=Brushes.Aquamarine,FontSize=12});
+
             row.Children.Add(label);
             list.Children.Add(row);
         }
@@ -200,19 +200,34 @@ partial class PanelApp {
                 File.WriteAllText(ProbePath,url);
                 field.Text=url;
             }catch(Exception ex){
-                Find<TextBlock>("ServerInfo").Text=ex is FormatException?ex.Message:"Could not save the ping URL.";
+                Find<TextBlock>("PingInfo").Text=ex is FormatException?ex.Message:"Could not save the ping URL.";
                 field.Focus();return;
             }
         }
         var data=Profiles();
-        if(data.Count==0){Find<TextBlock>("ServerInfo").Text="Add a server first.";return;}
-        var rows=Find<StackPanel>("Servers").Children.Cast<DockPanel>().ToArray();
+        if(data.Count==0){Find<TextBlock>("PingInfo").Text="Add a server on the VPN page first.";return;}
+        var list=Find<StackPanel>("PingResults");
+        list.Children.Clear();
+        var info=Find<TextBlock>("PingInfo");
+        var title=google?new Uri(url).Host:"TCP";
+        info.Text="Testing "+data.Count+" · "+title;
+        var rows=data.Select(profile=>{
+            var row=new DockPanel();
+            var value=new TextBlock{Text="Waiting",Foreground=Brushes.Aquamarine,VerticalAlignment=VerticalAlignment.Center};
+            DockPanel.SetDock(value,Dock.Right);row.Children.Add(value);
+            var names=new StackPanel{Margin=new Thickness(0,0,10,0)};
+            names.Children.Add(new TextBlock{Text=profile.Label,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis});
+            names.Children.Add(new TextBlock{Text=profile.Protocol+"  /  "+profile.Server+":"+profile.Port,FontSize=12,Foreground=Brushes.LightSteelBlue,TextTrimming=TextTrimming.CharacterEllipsis});
+            row.Children.Add(names);
+            list.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(22,35,54)),CornerRadius=new CornerRadius(12),Padding=new Thickness(14,10,14,10),Margin=new Thickness(0,0,0,6),Child=row});
+            return value;
+        }).ToArray();
         field.IsEnabled=Find<Button>("GooglePreset").IsEnabled=Find<Button>("CloudPreset").IsEnabled=b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=false;
         try{
             if(google)Verify(engine,"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6");
             using(var limit=new System.Threading.SemaphoreSlim(google?3:5)){
                 await Task.WhenAll(data.Select(async (p,i)=>{
-                    var text=(TextBlock)rows[i].Children.OfType<StackPanel>().Last().Children[2];
+                    var text=rows[i];
                     if(!google && p.Kind=="WireGuard"){text.Text="UDP endpoint";return;}
                     await limit.WaitAsync();
                     try{
@@ -229,7 +244,8 @@ partial class PanelApp {
                     finally{limit.Release();}
                 }));
             }
-        }catch(Exception){Find<TextBlock>("ServerInfo").Text="Could not run tests. Check the installation.";}
+            info.Text="Last test · "+title+" · "+DateTime.Now.ToString("HH:mm:ss");
+        }catch(Exception){Find<TextBlock>("PingInfo").Text="Could not run tests. Check the installation.";}
         finally{field.IsEnabled=Find<Button>("GooglePreset").IsEnabled=Find<Button>("CloudPreset").IsEnabled=b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=true;}
     }
     void SetupNavigation(){
@@ -238,7 +254,7 @@ partial class PanelApp {
         try{if(File.Exists(ProbePath))field.Text=ProbeAddress(File.ReadAllText(ProbePath));}catch{}
         Find<Button>("GooglePreset").Click+=delegate{field.Text=DefaultProbe;};
         Find<Button>("CloudPreset").Click+=delegate{field.Text=CloudProbe;};
-        foreach(var page in new[]{"Proxy","Vpn","Phones","Quality"}){
+        foreach(var page in new[]{"Proxy","Vpn","Phones","Quality","Ping"}){
             string id=page;
             Find<Button>(id+"Nav").Click+=delegate{Navigate(id);};
         }

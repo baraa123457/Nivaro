@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.43.0")]
-[assembly: AssemblyInformationalVersion("0.8.43")]
-[assembly: AssemblyFileVersion("0.8.43.0")]
+[assembly: AssemblyVersion("0.8.44.0")]
+[assembly: AssemblyInformationalVersion("0.8.44")]
+[assembly: AssemblyFileVersion("0.8.44.0")]
 partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ partial class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,43);
+ static readonly Version Release=new Version(0,8,44);
  sealed class PendingUpdate{
      public string Id,Folder,Digest;
      public Version Version;
@@ -255,7 +255,7 @@ partial class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.43  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.44  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Prepare this in-place update? You can choose when to restart. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -1051,6 +1051,8 @@ partial class PanelApp {
  panel.DrawControls();
  if(panel.Find<Button>("VpnToggle").IsEnabled || (string)panel.toggle.Tag!="stop")throw new Exception("Proxy control state");
  panel.child.Dispose();panel.child=null;panel.DrawControls();
+ panel.Find<Button>("PingNav").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ if(panel.Find<StackPanel>("PingPage").Visibility!=Visibility.Visible||panel.Find<StackPanel>("VpnPage").Visibility!=Visibility.Collapsed)throw new Exception("Ping navigation failed");
  panel.Navigate("Vpn");panel.Navigate("Phones");panel.Navigate("Quality");panel.Navigate("Proxy");panel.EditMode();
  Check(cdn.Host);
  Validate(tempKeys,cdn.Host,panel.selected);
