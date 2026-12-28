@@ -14,5 +14,8 @@ if($LASTEXITCODE){throw 'Installer compilation failed'}
 & "$bin\light.exe" -nologo -sval -spdb -out "Nivaro-$v-Setup.msi" .build\Setup.wixobj
 if($LASTEXITCODE){throw 'Installer linking failed'}
 $compiler="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $compiler /nologo /target:winexe /platform:x64 /win32icon:Source\Nivaro.ico "/resource:Nivaro-$v-Setup.msi,package" "/out:Nivaro-$v-Setup.exe" Setup.cs
+"[assembly: System.Reflection.AssemblyVersion(`"$v.0`")]" | Set-Content .build\SetupVersion.cs -Encoding ASCII
+& $compiler /nologo /target:winexe /platform:x64 /win32icon:Source\Nivaro.ico "/resource:Nivaro-$v-Setup.msi,package" "/out:Nivaro-$v-Setup.exe" Setup.cs .build\SetupVersion.cs
 if($LASTEXITCODE){throw 'Setup EXE compilation failed'}
+
+

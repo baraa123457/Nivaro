@@ -12,6 +12,7 @@
         <Directory Id="Programs" Name="Programs">
           <Directory Id="INSTALLDIR" Name="Nivaro">
             <Component Id="App" Guid="0F338102-0437-4FCD-B84E-4C60DBFD154C">
+              <RegistryValue Root="HKCU" Key="Software\Nivaro" Name="InstallPath" Type="string" Value="[INSTALLDIR]"/>
               <RegistryValue Root="HKCU" Key="Software\Nivaro" Name="InstalledVersion" Type="string" Value="$(var.Release)" KeyPath="yes"/>
               <File Id="Exe" Source="Nivaro.exe"/>
               <File Source="sing-box.exe"/>

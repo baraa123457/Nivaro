@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.40.0")]
-[assembly: AssemblyInformationalVersion("0.8.40")]
-[assembly: AssemblyFileVersion("0.8.40.0")]
+[assembly: AssemblyVersion("0.8.42.0")]
+[assembly: AssemblyInformationalVersion("0.8.42")]
+[assembly: AssemblyFileVersion("0.8.42.0")]
 partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ partial class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,40);
+ static readonly Version Release=new Version(0,8,42);
  sealed class PendingUpdate{
      public string Id,Folder,Digest;
      public Version Version;
@@ -246,7 +246,7 @@ partial class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.40  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.42  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Prepare this in-place update? You can choose when to restart. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -382,6 +382,8 @@ partial class PanelApp {
      bool localRunning=child!=null&&!vpnPageActive;
      bool vpnRunning=child!=null&&vpnPageActive;
      toggle.Tag=localRunning?"stop":"play";
+     vpn.Visibility=vpnRunning?Visibility.Collapsed:Visibility.Visible;
+     Find<Button>("StopPcVpn").Visibility=vpnRunning?Visibility.Visible:Visibility.Collapsed;
      vpn.Tag=vpnRunning?"stop":"play";
      toggle.IsEnabled=!vpnRunning;
      vpn.IsEnabled=!localRunning;
@@ -722,7 +724,7 @@ partial class PanelApp {
  }}catch(InvalidOperationException){}
  child.Dispose();child=null;
  }
- Status("PC proxy off","Phone listeners run independently.",false);
+ Status(vpnPageActive?"PC VPN off":"PC proxy off","Phone listeners run independently.",false);
  }
  void Click(){
  if(child!=null){StopPC();return;}
@@ -1082,7 +1084,11 @@ partial class PanelApp {
  if(args.Contains("--google-test")){
  var ok=GoogleProbe(new CdnProfile());
  var bad=GoogleProbe(ManualProfile(new System.Collections.Generic.Dictionary<string,string>{{"Protocol","SOCKS5"},{"Server","127.0.0.1"},{"Port","1"}}));
- File.WriteAllText("dns-test.txt",ok+" / "+bad);
+ panel.Find<Button>("CloudPreset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ var cloud=GoogleProbe(new CdnProfile(),panel.Find<TextBox>("ProbeUrl").Text);
+ panel.Find<Button>("GooglePreset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ if(panel.Find<TextBox>("ProbeUrl").Text!=DefaultProbe)throw new Exception("Google preset failed");
+ File.WriteAllText("dns-test.txt",ok+" / "+bad+" / "+cloud);
  }
  var countBefore=panel.Profiles().Count;
  if(countBefore!=initialCount+1 || LoadProfile().Server!=beforeManual.Server)throw new Exception("Active import failed");
@@ -1130,7 +1136,23 @@ partial class PanelApp {
  if(ReadNames()[1]!="Test device"||panel.devices[1].port!="51821")throw new Exception("Name persistence failed");
  var trial=panel.devices[1];trial.hostIP="192.168.1.222";var old=Client(GetKeys(trial),panel.FixedIP(trial),trial.id);var reopened=new Device{id=1,hostIP="192.168.1.55"};if(Client(GetKeys(reopened),panel.FixedIP(reopened),1)!=old)throw new Exception("QR persistence failed");var keep=panel.devices[3];panel.RemovePhone(panel.devices[1]);if(ReadNames().ContainsKey(1)||File.Exists(trial.vault)||File.Exists(trial.vault+".endpoint"))throw new Exception("Revoke failed");if(keep.id!=3||panel.devices[2]!=keep)throw new Exception("Phone identity changed");
  panel.addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));if(panel.selected.id!=1)throw new Exception("Slot reuse failed");
- panel.selected.wanted=true;panel.StopPC();if(!panel.selected.wanted)throw new Exception("PC-only stop failed");
+ panel.selected.wanted=true;
+ var stopVpn=panel.Find<Button>("StopPcVpn");
+ var mock=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"ping.exe"),"-n 30 127.0.0.1"){UseShellExecute=false,CreateNoWindow=true};
+ using(var phoneProc=Process.Start(mock))
+ using(var pcProc=Process.Start(mock)){
+     try{
+         panel.selected.wg=phoneProc;
+         panel.vpnPageActive=true;panel.child=Process.GetProcessById(pcProc.Id);panel.DrawControls();
+         if(stopVpn.Visibility!=Visibility.Visible)throw new Exception("Missing PC VPN stop");
+         stopVpn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+         if(!pcProc.WaitForExit(3000)||panel.child!=null||!panel.selected.wanted||panel.selected.wg!=phoneProc||phoneProc.HasExited||stopVpn.Visibility!=Visibility.Collapsed||panel.Find<Button>("VpnToggle").Visibility!=Visibility.Visible)throw new Exception("PC-only stop failed");
+     }finally{
+         panel.selected.wg=null;panel.vpnPageActive=false;
+         if(!phoneProc.HasExited)phoneProc.Kill();
+         if(!pcProc.HasExited)pcProc.Kill();
+     }
+ }
  panel.selected.monitor=false;panel.DisablePhone(panel.selected,"Off");panel.chooser.SelectedIndex=0;
  if(!panel.selected.monitor||panel.devices[5].monitor)throw new Exception("Per-phone controls failed");
  panel.target.Text="";panel.w.Dispatcher.InvokeAsync(async delegate{await panel.RunPing();Log(await Probe());if(!File.ReadAllText(logfile).Contains("Internet TCP"))throw new Exception("Log test failed");File.Delete(logfile);File.Delete(NamesPath);Directory.Delete(storage);File.WriteAllText("check.txt",panel.state.Text+" "+panel.result.Text+" "+panel.info.Text);app.Shutdown();});

@@ -142,22 +142,40 @@ partial class PanelApp {
             Find<TextBlock>("ServerInfo").Text=added+" added   /   "+skipped+" skipped. "+(reason!=""?reason:skipped>0?"Check for duplicates or the 200-profile limit.":"");
         }catch(Exception e){MessageBox.Show(e.Message,"Nivaro");}
     }
-    static string GoogleProbe(CdnProfile profile){
+    const string DefaultProbe="https://8.8.8.8/resolve?name=example.com&type=A";
+    const string CloudProbe="https://cp.cloudflare.com/generate_204";
+    static string ProbePath {get{return Path.Combine(storage,"ping-url.txt");}}
+    static string ProbeAddress(string input){
+        string value=input.Trim();
+        Uri uri;
+        if(value.Length>2048||value.Any(c=>char.IsControl(c)||c=='"'||c=='\\')||
+           !Uri.TryCreate(value,UriKind.Absolute,out uri)||(uri.Scheme!="https"&&uri.Scheme!="http")||
+           uri.UserInfo.Length>0||uri.Fragment.Length>0||uri.Host.Length==0)
+            throw new FormatException("Enter an HTTP or HTTPS URL without credentials or fragments.");
+        return uri.AbsoluteUri;
+    }
+    static string GoogleProbe(CdnProfile profile,string url=DefaultProbe){
+        url=ProbeAddress(url);
+        bool dns=url==DefaultProbe;
+        string label=dns?"Google DNS":new Uri(url).Scheme.ToUpperInvariant();
         string config;
         using(var reader=new StreamReader(Resource("profile"))){
             var doc=(Dictionary<string,object>)serializer.DeserializeObject(ApplyCdn(reader.ReadToEnd(),profile));
             doc.Remove("inbounds");
             config=serializer.Serialize(doc);
         }
-        var start=new ProcessStartInfo(engine,"tools fetch -c stdin -o internet https://8.8.8.8/resolve?name=example.com&type=A"){
+        var start=new ProcessStartInfo(engine,"tools fetch -c stdin -o internet \""+url+"\""){
             WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
         var sw=Stopwatch.StartNew();
         using(var proc=Process.Start(start)){
             try{
-                var response=proc.StandardOutput.ReadToEndAsync();proc.BeginErrorReadLine();
+                var response=dns?proc.StandardOutput.ReadToEndAsync():null;
+                var drain=dns?null:proc.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+                proc.BeginErrorReadLine();
                 using(var input=proc.StandardInput)input.Write(config);
-                if(!proc.WaitForExit(10000))return "Google DNS timeout";
+                if(!proc.WaitForExit(10000))return label+" timeout";
                 if(proc.ExitCode==0){
+                    if(!dns){drain.Wait();return label+"   "+sw.ElapsedMilliseconds+" ms";}
                     foreach(string line in response.Result.Split('\n')){
                         if(!line.TrimStart().StartsWith("{"))continue;
                         var answer=serializer.Deserialize<DnsResult>(line);
@@ -165,7 +183,7 @@ partial class PanelApp {
                             return "Google DNS   "+sw.ElapsedMilliseconds+" ms";
                     }
                 }
-                return "Google DNS failed";
+                return label+" failed";
             }finally{if(!proc.HasExited)proc.Kill();}
         }
     }
@@ -173,10 +191,23 @@ partial class PanelApp {
     public class DnsRecord { public int type {get;set;} public string name {get;set;} }
     async Task PingServers(bool google=false){
         var b=Find<Button>("PingServers");
+        var field=Find<TextBox>("ProbeUrl");
+        string url=DefaultProbe;
+        if(google){
+            try{
+                url=ProbeAddress(field.Text);
+                Directory.CreateDirectory(storage);
+                File.WriteAllText(ProbePath,url);
+                field.Text=url;
+            }catch(Exception ex){
+                Find<TextBlock>("ServerInfo").Text=ex is FormatException?ex.Message:"Could not save the ping URL.";
+                field.Focus();return;
+            }
+        }
         var data=Profiles();
         if(data.Count==0){Find<TextBlock>("ServerInfo").Text="Add a server first.";return;}
         var rows=Find<StackPanel>("Servers").Children.Cast<DockPanel>().ToArray();
-        b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=false;
+        field.IsEnabled=Find<Button>("GooglePreset").IsEnabled=Find<Button>("CloudPreset").IsEnabled=b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=false;
         try{
             if(google)Verify(engine,"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6");
             using(var limit=new System.Threading.SemaphoreSlim(google?3:5)){
@@ -186,7 +217,7 @@ partial class PanelApp {
                     await limit.WaitAsync();
                     try{
                         text.Text="Testing...";
-                        if(google){text.Text=await Task.Run(()=>GoogleProbe(p));return;}
+                        if(google){text.Text=await Task.Run(()=>GoogleProbe(p,url));return;}
                         using(var c=new TcpClient(AddressFamily.InterNetwork)){
                             var sw=Stopwatch.StartNew();
                             var t=c.ConnectAsync(p.Server,p.Port);
@@ -199,14 +230,22 @@ partial class PanelApp {
                 }));
             }
         }catch(Exception){Find<TextBlock>("ServerInfo").Text="Could not run tests. Check the installation.";}
-        finally{b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=true;}
+        finally{field.IsEnabled=Find<Button>("GooglePreset").IsEnabled=Find<Button>("CloudPreset").IsEnabled=b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=true;}
     }
     void SetupNavigation(){
+        var field=Find<TextBox>("ProbeUrl");
+        field.Text=DefaultProbe;
+        try{if(File.Exists(ProbePath))field.Text=ProbeAddress(File.ReadAllText(ProbePath));}catch{}
+        Find<Button>("GooglePreset").Click+=delegate{field.Text=DefaultProbe;};
+        Find<Button>("CloudPreset").Click+=delegate{field.Text=CloudProbe;};
         foreach(var page in new[]{"Proxy","Vpn","Phones","Quality"}){
             string id=page;
             Find<Button>(id+"Nav").Click+=delegate{Navigate(id);};
         }
         Find<Button>("VpnToggle").Click+=delegate{ToggleRoute(true);};
+        Find<Button>("StopPcVpn").Click+=delegate{
+            if(child!=null && vpnPageActive)ToggleRoute(true);
+        };
         Find<Button>("LocalOnly").Click+=delegate{SelectMode(-1);};
         Find<Button>("ClipboardImport").Click+=delegate{ImportServers(false);};
         Find<Button>("FileImport").Click+=delegate{ImportServers(true);};

@@ -109,7 +109,7 @@
 </Border>
 <ScrollViewer Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="24,16">
-<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.40" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub for updates • Browse releases • Shift-click for local ZIP"><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.42" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
 <StackPanel Name="ProxyPage">
 <Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
 <DockPanel><Button Name="Toggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
@@ -133,12 +133,19 @@
 </StackPanel>
 <StackPanel Name="VpnPage" Visibility="Collapsed">
 <Border Background="#162336" CornerRadius="16" Padding="20,12" Margin="0,10,0,0">
-<DockPanel><Button Name="VpnToggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
+<DockPanel><Button Name="StopPcVpn" DockPanel.Dock="Right" Content="Stop VPN on PC only" Visibility="Collapsed" Background="#FFA17B" Foreground="#101B29" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Connected phones will stay online."/>
+<Button Name="VpnToggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
 <StackPanel VerticalAlignment="Center"><TextBlock Name="VpnName" Text="VPN" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
 <TextBlock Name="VpnStatus" Foreground="#BBCBE1" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></DockPanel></Border>
 <DockPanel Margin="0,16,0,12"><Button Name="Manual" Content="+ Manual" DockPanel.Dock="Right" Margin="6,0,0,0"/><Button Name="Manage" Content="Manage profiles" DockPanel.Dock="Right"/><TextBlock Text="VPN servers" FontSize="20" FontWeight="SemiBold"/></DockPanel>
 <UniformGrid Columns="2"><Button Name="ClipboardImport" Content="Import from clipboard" Background="#BCD6FF" Margin="0,0,4,0"/><Button Name="FileImport" Content="Import from file" Background="#BCD6FF" Margin="4,0,0,0"/></UniformGrid>
-<UniformGrid Columns="2" Margin="0,8"><Button Name="GoogleServers" Content="Ping all · Google DNS" Margin="0,0,4,0" ToolTip="DNS over HTTPS to 8.8.8.8 through each profile, including startup and TLS."/><Button Name="PingServers" Content="Ping all · TCP" Background="#25475D" Foreground="#A9F1DC" Margin="4,0,0,0"/></UniformGrid>
+<DockPanel Margin="0,12,0,5">
+<Button Name="CloudPreset" DockPanel.Dock="Right" Content="Cloudflare" Background="#25475D" Foreground="#C3E0FF" Margin="6,0,0,0"/>
+<Button Name="GooglePreset" DockPanel.Dock="Right" Content="Google DNS" Background="#25475D" Foreground="#C3E0FF"/>
+<TextBlock Text="HTTP ping URL" FontWeight="SemiBold" VerticalAlignment="Center"/>
+</DockPanel>
+<TextBox Name="ProbeUrl" MaxLength="2048" ToolTip="Enter an HTTP or HTTPS URL. Saved when you run HTTP ping. Use a small public page."/>
+<UniformGrid Columns="2" Margin="0,8"><Button Name="GoogleServers" Content="Ping all · HTTP" Margin="0,0,4,0" ToolTip="Time a web request through each VPN, including startup and response download."/><Button Name="PingServers" Content="Ping all · TCP" Background="#25475D" Foreground="#A9F1DC" Margin="4,0,0,0"/></UniformGrid>
 <TextBlock Text="VLESS, Trojan WS + TLS or shared Nivaro JSON · One link per line" TextWrapping="Wrap" Foreground="#A8BCD6" FontSize="12"/>
 <TextBlock Name="ServerInfo" TextWrapping="Wrap" Margin="0,6"/>
 <Border Background="#162336" CornerRadius="14" Padding="14,6"><StackPanel Name="Servers"/></Border>
