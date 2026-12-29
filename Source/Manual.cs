@@ -164,10 +164,10 @@ partial class PanelApp {
     }
     void SetupManual(){
         var button=Find<Button>("Manual");
-        var menu=new ContextMenu{PlacementTarget=button,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,Background=w.Background,Foreground=Brushes.White};
+        var menu=new ContextMenu{Template=(ControlTemplate)w.Resources["ProtocolMenu"],HasDropShadow=false,HorizontalOffset=-130,VerticalOffset=5,PlacementTarget=button,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,Background=w.Background,Foreground=Brushes.White};
         foreach(string name in ManualTypes.Concat(new[]{"JSON profile"})){
             string kind=name;
-            var option=new MenuItem{Header=kind,Padding=new Thickness(14,7,18,7)};
+            var option=new MenuItem{Header=kind,Template=(ControlTemplate)w.Resources["ProtocolChoice"],HorizontalContentAlignment=HorizontalAlignment.Stretch};
             option.Click+=delegate{ManualEditor(kind);};
             menu.Items.Add(option);
         }

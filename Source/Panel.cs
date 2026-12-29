@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.44.0")]
-[assembly: AssemblyInformationalVersion("0.8.44")]
-[assembly: AssemblyFileVersion("0.8.44.0")]
+[assembly: AssemblyVersion("0.8.47.0")]
+[assembly: AssemblyInformationalVersion("0.8.47")]
+[assembly: AssemblyFileVersion("0.8.47.0")]
 partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ partial class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,44);
+ static readonly Version Release=new Version(0,8,47);
  sealed class PendingUpdate{
      public string Id,Folder,Digest;
      public Version Version;
@@ -92,11 +92,8 @@ partial class PanelApp {
      restartButton.Visibility=Visibility.Visible;
      ShowStatus("Verified. Restarting will stop the PC and phone connections.");
  }
- void ApplyReady(){ApplyReady(true);}
- void ApplyReady(bool confirm){
+ void ApplyReady(){
      if(ready==null||closing||!checkRelease.IsEnabled)return;
-     if(confirm && MessageBox.Show(w,"Replace Nivaro in this folder and restart?\n"+NivaroUpdate.Target+"\n\nActive tunnels will stop. Settings and profiles will be kept.",
-        "Nivaro v"+ready.Version,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
      try{
          var helper=Path.Combine(NivaroUpdate.Target,"Nivaro.Update.exe");
          var temp=Path.Combine(ready.Folder,"worker.tmp");
@@ -120,12 +117,12 @@ partial class PanelApp {
 
  class Asset {public string name {get;set;} public long id {get;set;} public string digest {get;set;} public long size {get;set;} }
  class Latest {public bool draft {get;set;} public bool prerelease {get;set;} public string tag_name {get;set;} public Asset[] assets {get;set;} }
- static HttpWebResponse Request(string endpoint,bool binary){
- var url=new Uri(endpoint.StartsWith("?")?Api.TrimEnd('/')+endpoint:Api+endpoint);
+ static HttpWebResponse Request(string endpoint,bool binary,bool web=false){
+ var url=web?new Uri(WebReleases+endpoint):new Uri(endpoint.StartsWith("?")?Api.TrimEnd('/')+endpoint:Api+endpoint);
  for(int i=0;i<4;i++){
  var req=(HttpWebRequest)WebRequest.Create(url);
  req.AllowAutoRedirect=false;req.UserAgent="Nivaro/"+Release;req.Timeout=25000;req.ReadWriteTimeout=30000;
- req.Accept=binary?"application/octet-stream":"application/vnd.github+json";
+ req.Accept=web?"*/*":binary?"application/octet-stream":"application/vnd.github+json";
 
  var res=(HttpWebResponse)req.GetResponse();
  if(res.StatusCode==HttpStatusCode.OK)return res;
@@ -150,7 +147,48 @@ partial class PanelApp {
  file.Position=0;using(var hash=SHA256.Create()){
  if(file.Length!=a.size||"sha256:"+BitConverter.ToString(hash.ComputeHash(file)).Replace("-","").ToLowerInvariant()!=a.digest)throw new Exception("Download failed SHA-256 verification.");}
  }
+ const string WebReleases="https://github.com/baraa123457/Nivaro/releases/";
+ static Version LatestWebVersion(){
+     var request=(HttpWebRequest)WebRequest.Create(WebReleases+"latest");
+     request.UserAgent="Nivaro/"+Release;request.AllowAutoRedirect=false;request.Timeout=25000;
+     using(var r=(HttpWebResponse)request.GetResponse()){
+         var url=r.Headers["Location"]??"";
+         var match=Regex.Match(url,"^"+Regex.Escape(WebReleases)+@"tag/v(\d{1,5}\.\d{1,5}\.\d{1,5})\z");
+         if(!match.Success)throw new IOException("Cannot verify GitHub release version.");
+         return Version.Parse(match.Groups[1].Value);
+     }
+ }
  static PendingUpdate Download(Version selectedVersion){
+     try{return DownloadApi(selectedVersion);}
+     catch(WebException ex){
+         var response=ex.Response as HttpWebResponse;
+         if(response==null||((int)response.StatusCode!=403&&(int)response.StatusCode!=429))throw;
+         response.Dispose();
+         NivaroUpdate.Record("GitHub API limit. Checking public release assets.");
+         return DownloadWeb(selectedVersion);
+     }
+ }
+ static PendingUpdate DownloadWeb(Version selectedVersion){
+     var v=selectedVersion??LatestWebVersion();
+     if(selectedVersion==null&&v<=Release)return null;
+     string asset="download/v"+v+"/Nivaro-"+v+".zip";
+     string digest;
+     using(var page=Request("expanded_assets/v"+v,false,true))
+     using(var reader=new StreamReader(page.GetResponseStream())){
+         var buf=new char[1048576];int n=reader.ReadBlock(buf,0,buf.Length);
+         if(n==buf.Length)throw new IOException("Release page too large.");
+         string row=new string(buf,0,n).Split(new[]{"</li>"},StringSplitOptions.None)
+             .SingleOrDefault(x=>x.Contains("href=\"/baraa123457/Nivaro/releases/"+asset+"\""));
+         var hash=Regex.Match(row??"",@">(?<hash>sha256:[a-f0-9]{64})</span>");
+         if(!hash.Success)throw new IOException("GitHub ZIP checksum unavailable. Try again later.");
+         digest=hash.Groups["hash"].Value;
+     }
+     using(var response=Request(asset,true,true)){
+         if(response.ContentLength<=0||response.ContentLength>150000000)throw new IOException("Invalid ZIP size.");
+         return Receive(response,new Asset{size=response.ContentLength,digest=digest},selectedVersion,v);
+     }
+ }
+ static PendingUpdate DownloadApi(Version selectedVersion){
  ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
  Version version;Asset a;
  using(var response=Request(selectedVersion==null?"latest":"tags/v"+selectedVersion,false))
@@ -159,9 +197,11 @@ partial class PanelApp {
  if(n==data.Length)throw new Exception("Release metadata too large.");
  a=SelectAsset(new string(data,0,n),selectedVersion==null?Release:new Version(0,0,0),out version);if(selectedVersion!=null&&version!=selectedVersion)throw new Exception("Unexpected version.");}
  if(a==null)return null;
+ using(var response=Request("assets/"+a.id,true))return Receive(response,a,selectedVersion,version);
+ }
+ static PendingUpdate Receive(HttpWebResponse response,Asset a,Version selectedVersion,Version version){
  string zip=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".zip");
  try{
- using(var response=Request("assets/"+a.id,true))
  using(var input=response.GetResponseStream())
  using(var file=new FileStream(zip,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read)){
  byte[] buf=new byte[65536];int count;
@@ -240,7 +280,7 @@ partial class PanelApp {
  var folder=await Task.Run(()=>Download(selectedVersion));
  if(folder==null){ShowStatus("You have the latest available version.");return;}
  Offer(folder);
- if(installRequested && !closing){checkRelease.IsEnabled=true;ApplyReady(false);}
+ if(installRequested && !closing){checkRelease.IsEnabled=true;ApplyReady();}
  }catch(WebException e){
  var res=e.Response as HttpWebResponse;int status=res==null?0:(int)res.StatusCode;if(res!=null)res.Dispose();
  if(status==401||status==403||status==404){
@@ -255,7 +295,7 @@ partial class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.44  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.47  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Prepare this in-place update? You can choose when to restart. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;

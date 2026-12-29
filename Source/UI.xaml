@@ -1,5 +1,28 @@
 ﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Nivaro    /    Network control" Width="740" Height="565" ResizeMode="CanResize" MinWidth="680" MinHeight="490" WindowStartupLocation="CenterScreen" Background="#0C131F" Foreground="#F3F7FF" FontFamily="Segoe UI" FontSize="14">
 <Window.Resources>
+<ControlTemplate x:Key="ProtocolMenu" TargetType="ContextMenu">
+ <Border Background="#101D2E" CornerRadius="14" BorderBrush="#314860" BorderThickness="1" Padding="7" Width="218">
+  <StackPanel>
+   <TextBlock Text="Add a profile" Foreground="#65E0BD" FontWeight="SemiBold" FontSize="13" Margin="12,6,0,9"/>
+   <Border Background="#29405A" Height="1" Margin="8,0,8,5"/>
+   <ScrollViewer MaxHeight="352" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
+  </StackPanel>
+ </Border>
+</ControlTemplate>
+<ControlTemplate x:Key="ProtocolChoice" TargetType="MenuItem">
+ <Border Name="Row" CornerRadius="8" Background="Transparent" Padding="12,6" Margin="0,1">
+  <DockPanel>
+   <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" Foreground="#83A0BC" FontSize="11" VerticalAlignment="Center"/>
+   <TextBlock Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{TemplateBinding Foreground}" FontSize="13" FontWeight="SemiBold"/>
+  </DockPanel>
+ </Border>
+ <ControlTemplate.Triggers>
+  <Trigger Property="IsHighlighted" Value="True">
+   <Setter TargetName="Row" Property="Background" Value="#214353"/>
+   <Setter Property="Foreground" Value="#74F1CE"/>
+  </Trigger>
+ </ControlTemplate.Triggers>
+</ControlTemplate>
 <Style TargetType="ScrollBar">
   <Style.Triggers>
     <Trigger Property="Orientation" Value="Vertical">
@@ -110,7 +133,7 @@
 </Border>
 <ScrollViewer Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="24,16">
-<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub and install the latest update. Restart disconnects PC and phones. Right-click for versions. Shift-click for local ZIP."><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.44" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub and install the latest update. Restart disconnects PC and phones. Right-click for versions. Shift-click for local ZIP."><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.47" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
 <StackPanel Name="ProxyPage">
 <Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
 <DockPanel><Button Name="Toggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
@@ -141,9 +164,9 @@
 <StackPanel VerticalAlignment="Center"><TextBlock Name="VpnName" Text="VPN" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
 <TextBlock Name="VpnStatus" Foreground="#BBCBE1" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></DockPanel></Border>
 <DockPanel Margin="0,16,0,12"><Button Name="Manual" Content="+ Manual" DockPanel.Dock="Right" Margin="6,0,0,0"/><Button Name="Manage" Content="Manage profiles" DockPanel.Dock="Right"/><TextBlock Text="VPN servers" FontSize="20" FontWeight="SemiBold"/></DockPanel>
-<UniformGrid Columns="2"><Button Name="ClipboardImport" Content="Import from clipboard" Background="#BCD6FF" Margin="0,0,4,0"/><Button Name="FileImport" Content="Import from file" Background="#BCD6FF" Margin="4,0,0,0"/></UniformGrid>
-<TextBlock Text="VLESS, Trojan WS + TLS or shared Nivaro JSON · One link per line" TextWrapping="Wrap" Foreground="#A8BCD6" FontSize="12"/>
-<TextBlock Name="ServerInfo" TextWrapping="Wrap" Margin="0,6"/>
+<UniformGrid Columns="2"><Button Name="ClipboardImport" ToolTip="VLESS, Trojan WS + TLS or shared Nivaro JSON · One link per line" Content="Import from clipboard" Background="#BCD6FF" Margin="0,0,4,0"/><Button Name="FileImport" ToolTip="VLESS, Trojan WS + TLS or shared Nivaro JSON · One link per line" Content="Import from file" Background="#BCD6FF" Margin="4,0,0,0"/></UniformGrid>
+
+<TextBlock Name="ServerInfo" TextWrapping="Wrap" Margin="2,12,0,8" Foreground="#A8BCD6" FontSize="13"/>
 <Border Background="#162336" CornerRadius="14" Padding="14,6"><StackPanel Name="Servers"/></Border>
 </StackPanel>
 <StackPanel Name="PingPage" Visibility="Collapsed">
