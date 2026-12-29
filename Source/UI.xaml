@@ -133,10 +133,13 @@
 </Border>
 <ScrollViewer Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="24,16">
-<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub and install the latest update. Restart disconnects PC and phones. Right-click for versions. Shift-click for local ZIP."><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.47" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub and install the latest update. Restart disconnects PC and phones. Right-click for versions. Shift-click for local ZIP."><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.48" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
 <StackPanel Name="ProxyPage">
 <Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
-<DockPanel><Button Name="Toggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
+<DockPanel><StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
+<Button Name="ProxyStopAll" Content="Stop all" Background="#65E0BD" Foreground="#101B29" Visibility="Collapsed" ToolTip="Stop the PC connection and all phone listeners."/>
+<Button Name="ProxyStopPc" Content="Stop proxy on PC only" Visibility="Collapsed" Background="#BCD6FF" Foreground="#101B29" Margin="0,6,0,0" VerticalAlignment="Center" ToolTip="Connected phones will stay online."/></StackPanel>
+<Button Name="Toggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
 <StackPanel VerticalAlignment="Center">
 <StackPanel Orientation="Horizontal"><Ellipse Name="Light" Width="11" Height="11" Fill="#91A4BE" Margin="0,3,10,0"/><TextBlock Name="State" Text="Local proxy" FontWeight="SemiBold" FontSize="21"/></StackPanel>
 <TextBlock Name="Detail" TextWrapping="Wrap" Foreground="#BBCBE1" Margin="0,5,0,0" Text="Stopped"/>

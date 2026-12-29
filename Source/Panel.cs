@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.47.0")]
-[assembly: AssemblyInformationalVersion("0.8.47")]
-[assembly: AssemblyFileVersion("0.8.47.0")]
+[assembly: AssemblyVersion("0.8.48.0")]
+[assembly: AssemblyInformationalVersion("0.8.48")]
+[assembly: AssemblyFileVersion("0.8.48.0")]
 partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ partial class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,47);
+ static readonly Version Release=new Version(0,8,48);
  sealed class PendingUpdate{
      public string Id,Folder,Digest;
      public Version Version;
@@ -295,7 +295,7 @@ partial class PanelApp {
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.47  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.48  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Prepare this in-place update? You can choose when to restart. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -430,6 +430,10 @@ partial class PanelApp {
      Find<StackPanel>("LoopSettings").IsEnabled=child==null;
      bool localRunning=child!=null&&!vpnPageActive;
      bool vpnRunning=child!=null&&vpnPageActive;
+     toggle.Visibility=child==null?Visibility.Visible:Visibility.Collapsed;
+     var pcStop=Find<Button>("ProxyStopPc");
+     pcStop.Visibility=child==null?Visibility.Collapsed:Visibility.Visible;
+     pcStop.Content=vpnRunning?"Stop VPN on PC only":"Stop proxy on PC only";
      toggle.Tag=localRunning?"stop":"play";
      ShowStopAll();
      vpn.Visibility=vpnRunning?Visibility.Collapsed:Visibility.Visible;
@@ -442,7 +446,7 @@ partial class PanelApp {
      System.Windows.Automation.AutomationProperties.SetName(toggle,(string)toggle.ToolTip);
      System.Windows.Automation.AutomationProperties.SetName(vpn,(string)vpn.ToolTip);
      state.Text=localRunning?pcState:"Local proxy";
-     detail.Text=vpnRunning?"Stop VPN on the VPN page first.":vpnPageActive?"Stopped":pcState+"  "+pcMessage;
+     detail.Text=vpnRunning?"VPN is active on this PC.":vpnPageActive?"Stopped":pcState+"  "+pcMessage;
      Find<TextBlock>("VpnName").Text=UsingCdn?"VPN   /   "+cdn.Label:"VPN";
      Find<TextBlock>("VpnStatus").Text=localRunning?"Stop the local proxy first.":!UsingCdn?"Select a server using Use.":vpnPageActive?pcState+"  "+pcMessage:"Ready to start";
  }
@@ -637,7 +641,7 @@ partial class PanelApp {
  System.Collections.Generic.Queue<Device> pending=new System.Collections.Generic.Queue<Device>();
  int failed;
  void ShowStopAll(){
-     Find<Button>("StopEverything").Visibility=child!=null||pending.Count>0||devices.Any(d=>d.wanted||d.wg!=null)?Visibility.Visible:Visibility.Collapsed;
+     Find<Button>("ProxyStopAll").Visibility=Find<Button>("StopEverything").Visibility=child!=null||pending.Count>0||devices.Any(d=>d.wanted||d.wg!=null)?Visibility.Visible:Visibility.Collapsed;
  }
  void BulkState(){
  ShowStopAll();
@@ -664,7 +668,7 @@ partial class PanelApp {
  void SetupPhone(){
  allPhones=Find<Button>("AllPhones");
  disableAll=Find<Button>("DisableAll");
- Find<Button>("StopEverything").Click+=delegate{
+ RoutedEventHandler stopBoth=delegate{
      if(busy)return;
      busy=true;
      try{
@@ -673,6 +677,9 @@ partial class PanelApp {
          Status("All stopped","PC and phone listeners off.",false);
      }finally{busy=false;}
  };
+ Find<Button>("StopEverything").Click+=stopBoth;
+ Find<Button>("ProxyStopAll").Click+=stopBoth;
+ Find<Button>("ProxyStopPc").Click+=delegate{if(child!=null)ToggleRoute(vpnPageActive);};
  disableAll.Click+=delegate{StopPhones();};
  allPhones.Click+=delegate{
  if(pending.Count!=0)return;
@@ -1202,18 +1209,19 @@ partial class PanelApp {
  if(ReadNames()[1]!="Test device"||panel.devices[1].port!="51821")throw new Exception("Name persistence failed");
  var trial=panel.devices[1];trial.hostIP="192.168.1.222";var old=Client(GetKeys(trial),panel.FixedIP(trial),trial.id);var reopened=new Device{id=1,hostIP="192.168.1.55"};if(Client(GetKeys(reopened),panel.FixedIP(reopened),1)!=old)throw new Exception("QR persistence failed");var keep=panel.devices[3];panel.RemovePhone(panel.devices[1]);if(ReadNames().ContainsKey(1)||File.Exists(trial.vault)||File.Exists(trial.vault+".endpoint"))throw new Exception("Revoke failed");if(keep.id!=3||panel.devices[2]!=keep)throw new Exception("Phone identity changed");
  panel.addButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));if(panel.selected.id!=1)throw new Exception("Slot reuse failed");
+ foreach(bool vpnCase in new[]{true,false}){
  panel.selected.wanted=true;
- var stopVpn=panel.Find<Button>("StopPcVpn");
+ var stopVpn=panel.Find<Button>(vpnCase?"StopPcVpn":"ProxyStopPc");
  var mock=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"ping.exe"),"-n 30 127.0.0.1"){UseShellExecute=false,CreateNoWindow=true};
  using(var phoneProc=Process.Start(mock))
  using(var pcProc=Process.Start(mock)){
      try{
          panel.selected.wg=Process.GetProcessById(phoneProc.Id);
-         panel.vpnPageActive=true;panel.child=Process.GetProcessById(pcProc.Id);panel.DrawControls();
+         panel.vpnPageActive=vpnCase;panel.child=Process.GetProcessById(pcProc.Id);panel.DrawControls();
          if(stopVpn.Visibility!=Visibility.Visible)throw new Exception("Missing PC VPN stop");
          stopVpn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
          if(!pcProc.WaitForExit(3000)||panel.child!=null||!panel.selected.wanted||panel.selected.wg.Id!=phoneProc.Id||phoneProc.HasExited||stopVpn.Visibility!=Visibility.Collapsed||panel.Find<Button>("VpnToggle").Visibility!=Visibility.Visible)throw new Exception("PC-only stop failed");
-         var stopAll=panel.Find<Button>("StopEverything");
+         var stopAll=panel.Find<Button>(vpnCase?"StopEverything":"ProxyStopAll");
          if(stopAll.Visibility!=Visibility.Visible)throw new Exception("Missing phones-only stop all");
          using(var secondPc=Process.Start(mock)){
              try{
@@ -1228,6 +1236,7 @@ partial class PanelApp {
          if(!phoneProc.HasExited)phoneProc.Kill();
          if(!pcProc.HasExited)pcProc.Kill();
      }
+ }
  }
  panel.selected.monitor=false;panel.DisablePhone(panel.selected,"Off");panel.chooser.SelectedIndex=0;
  if(!panel.selected.monitor||panel.devices[5].monitor)throw new Exception("Per-phone controls failed");
