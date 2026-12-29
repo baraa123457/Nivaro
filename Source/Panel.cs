@@ -17,9 +17,9 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.8.48.0")]
-[assembly: AssemblyInformationalVersion("0.8.48")]
-[assembly: AssemblyFileVersion("0.8.48.0")]
+[assembly: AssemblyVersion("0.8.55.0")]
+[assembly: AssemblyInformationalVersion("0.8.55")]
+[assembly: AssemblyFileVersion("0.8.55.0")]
 partial class PanelApp {
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  static void ThemeTitle(Window target){
@@ -35,7 +35,7 @@ partial class PanelApp {
  };
  }
 
- static readonly Version Release=new Version(0,8,48);
+ static readonly Version Release=new Version(0,8,55);
  sealed class PendingUpdate{
      public string Id,Folder,Digest;
      public Version Version;
@@ -117,10 +117,11 @@ partial class PanelApp {
 
  class Asset {public string name {get;set;} public long id {get;set;} public string digest {get;set;} public long size {get;set;} }
  class Latest {public bool draft {get;set;} public bool prerelease {get;set;} public string tag_name {get;set;} public Asset[] assets {get;set;} }
- static HttpWebResponse Request(string endpoint,bool binary,bool web=false){
+ static HttpWebResponse Request(string endpoint,bool binary,bool web=false,bool head=false){
  var url=web?new Uri(WebReleases+endpoint):new Uri(endpoint.StartsWith("?")?Api.TrimEnd('/')+endpoint:Api+endpoint);
  for(int i=0;i<4;i++){
  var req=(HttpWebRequest)WebRequest.Create(url);
+ if(head)req.Method="HEAD";
  req.AllowAutoRedirect=false;req.UserAgent="Nivaro/"+Release;req.Timeout=25000;req.ReadWriteTimeout=30000;
  req.Accept=web?"*/*":binary?"application/octet-stream":"application/vnd.github+json";
 
@@ -158,7 +159,12 @@ partial class PanelApp {
          return Version.Parse(match.Groups[1].Value);
      }
  }
- static PendingUpdate Download(Version selectedVersion){
+ sealed class UpdateInfo {
+     public Version Version,Selected;
+     public Asset File;
+     public string WebPath;
+ }
+ static UpdateInfo CheckUpdate(Version selectedVersion){
      try{return DownloadApi(selectedVersion);}
      catch(WebException ex){
          var response=ex.Response as HttpWebResponse;
@@ -168,7 +174,7 @@ partial class PanelApp {
          return DownloadWeb(selectedVersion);
      }
  }
- static PendingUpdate DownloadWeb(Version selectedVersion){
+ static UpdateInfo DownloadWeb(Version selectedVersion){
      var v=selectedVersion??LatestWebVersion();
      if(selectedVersion==null&&v<=Release)return null;
      string asset="download/v"+v+"/Nivaro-"+v+".zip";
@@ -183,12 +189,12 @@ partial class PanelApp {
          if(!hash.Success)throw new IOException("GitHub ZIP checksum unavailable. Try again later.");
          digest=hash.Groups["hash"].Value;
      }
-     using(var response=Request(asset,true,true)){
+     using(var response=Request(asset,true,true,true)){
          if(response.ContentLength<=0||response.ContentLength>150000000)throw new IOException("Invalid ZIP size.");
-         return Receive(response,new Asset{size=response.ContentLength,digest=digest},selectedVersion,v);
+         return new UpdateInfo{Version=v,Selected=selectedVersion,File=new Asset{size=response.ContentLength,digest=digest},WebPath=asset};
      }
  }
- static PendingUpdate DownloadApi(Version selectedVersion){
+ static UpdateInfo DownloadApi(Version selectedVersion){
  ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
  Version version;Asset a;
  using(var response=Request(selectedVersion==null?"latest":"tags/v"+selectedVersion,false))
@@ -197,22 +203,68 @@ partial class PanelApp {
  if(n==data.Length)throw new Exception("Release metadata too large.");
  a=SelectAsset(new string(data,0,n),selectedVersion==null?Release:new Version(0,0,0),out version);if(selectedVersion!=null&&version!=selectedVersion)throw new Exception("Unexpected version.");}
  if(a==null)return null;
- using(var response=Request("assets/"+a.id,true))return Receive(response,a,selectedVersion,version);
+ return new UpdateInfo{Version=version,Selected=selectedVersion,File=a};
  }
- static PendingUpdate Receive(HttpWebResponse response,Asset a,Version selectedVersion,Version version){
+ static PendingUpdate FetchUpdate(UpdateInfo info,Action<long> progress){
+     HttpWebResponse response;
+     try{response=info.WebPath==null?Request("assets/"+info.File.id,true):Request(info.WebPath,true,true);}
+     catch(WebException ex){
+         var res=ex.Response as HttpWebResponse;
+         if(info.WebPath!=null||res==null||((int)res.StatusCode!=403&&(int)res.StatusCode!=429))throw;
+         res.Dispose();
+         response=Request("download/v"+info.Version+"/"+info.File.name,true,true);
+     }
+     using(response)return Receive(response,info.File,info.Selected,info.Version,progress);
+ }
+ static PendingUpdate Receive(HttpWebResponse response,Asset a,Version selectedVersion,Version version,Action<long> progress){
  string zip=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".zip");
  try{
  using(var input=response.GetResponseStream())
  using(var file=new FileStream(zip,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read)){
  byte[] buf=new byte[65536];int count;
- while((count=input.Read(buf,0,buf.Length))>0){if(file.Position+count>a.size)throw new Exception("Unexpected download size.");file.Write(buf,0,count);}
+ while((count=input.Read(buf,0,buf.Length))>0){if(file.Position+count>a.size)throw new Exception("Unexpected download size.");file.Write(buf,0,count);progress(file.Position);}
  Verify(file,a);}
  return ExtractUpdate(zip,selectedVersion==null?Release:new Version(0,0,0),version);
  }finally{File.Delete(zip);}
  }
  System.Windows.Controls.Primitives.Popup releaseMenu;
  TextBlock updateStatus;
- Button checkRelease,otherRelease,restartButton;
+ Button checkRelease,otherRelease,restartButton,confirmDownload,cancelDownload;
+ StackPanel choices;
+ UpdateInfo preview;
+ static string MB(long bytes){return (bytes/1000000.0).ToString("0.00")+" MB";}
+ void CancelDownload(){
+     preview=null;choices.Visibility=Visibility.Collapsed;
+     Find<TextBlock>("UpdateLabel").Text="Check for updates";
+     ShowStatus("Cancelled. No update downloaded.");
+ }
+ async void ConfirmDownload(){
+     if(preview==null||closing||!checkRelease.IsEnabled)return;
+     var info=preview;preview=null;
+     choices.Visibility=Visibility.Collapsed;
+     checkRelease.IsEnabled=otherRelease.IsEnabled=false;
+     var label=Find<TextBlock>("UpdateLabel");
+     int last=-1;
+     Action<long> progress=bytes=>{
+         int percent=(int)(bytes*100/info.File.size);
+         if(last==percent)return;
+         last=percent;
+         w.Dispatcher.Invoke(new Action(()=>{
+             label.Text=percent==100?"Verifying…":percent+"% downloaded";
+             ShowStatus("Downloading v"+info.Version+"   "+percent+"%\n"+MB(bytes)+" / "+MB(info.File.size));
+         }));
+     };
+     try{
+         progress(0);
+         var package=await Task.Run(()=>FetchUpdate(info,progress));
+         Offer(package);
+         if(!closing){checkRelease.IsEnabled=true;ApplyReady();}
+     }catch(Exception ex){ShowStatus("Download failed. "+ex.Message,true);}
+     finally{
+         checkRelease.IsEnabled=otherRelease.IsEnabled=true;
+         label.Text=ready==null?"Check for updates":"Update ready";
+     }
+ }
  StackPanel versions;
 
  Button MenuAction(string text,Action action){
@@ -230,6 +282,11 @@ partial class PanelApp {
  updateStatus=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new Thickness(4,9,4,4)};
  body.Children.Add(updateStatus);
 
+ choices=new StackPanel{Visibility=Visibility.Collapsed};
+ confirmDownload=MenuAction("Download & update",ConfirmDownload);
+ confirmDownload.Background=Brushes.MediumAquamarine;confirmDownload.Foreground=Brushes.MidnightBlue;
+ cancelDownload=MenuAction("Cancel",CancelDownload);
+ choices.Children.Add(confirmDownload);choices.Children.Add(cancelDownload);body.Children.Add(choices);
  restartButton=MenuAction("Restart & update",ApplyReady);
  restartButton.Visibility=Visibility.Collapsed;body.Children.Add(restartButton);
  releaseMenu=new System.Windows.Controls.Primitives.Popup{PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,HorizontalOffset=-140,VerticalOffset=6,AllowsTransparency=true,StaysOpen=false,PopupAnimation=System.Windows.Controls.Primitives.PopupAnimation.Fade,
@@ -237,7 +294,7 @@ partial class PanelApp {
  releaseMenu.Closed+=delegate{anchor.IsEnabled=true;};
  anchor.Click+=delegate{
  if((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift)!=0){if(checkRelease.IsEnabled)UpdateApp(anchor);return;}
- releaseMenu.IsOpen=true;GithubUpdate();};
+ releaseMenu.IsOpen=true;if(preview==null)GithubUpdate();};
  anchor.PreviewMouseRightButtonUp+=delegate(object sender,System.Windows.Input.MouseButtonEventArgs e){e.Handled=true;releaseMenu.IsOpen=true;};
  w.Deactivated+=delegate{releaseMenu.IsOpen=false;};
  }
@@ -258,29 +315,29 @@ partial class PanelApp {
  var v=Version.Parse(entry.tag_name.Substring(1));
  bool installed=v==Release;
  bool available=entry.assets!=null&&entry.assets.Any(a=>a.name=="Nivaro-"+v+".zip");
- var row=MenuAction("v"+v+(installed?"   Installed":available?"   Download":"   Source only"),()=>GithubUpdate(false,v));
+ var row=MenuAction("v"+v+(installed?"   Installed":available?"   View size":"   Source only"),()=>GithubUpdate(false,v));
  row.IsEnabled=available&&!installed;versions.Children.Add(row);}
  ShowStatus(versions.Children.Count==0?"No stable releases found.":"Selected releases replace this installation after restart.");
  }
- bool checkingLatest,installRequested;
  async void GithubUpdate(bool list=false,Version selectedVersion=null,bool background=false){
- bool latest=!list && selectedVersion==null;
- if(latest && !background && checkingLatest){installRequested=true;return;}
  if(!checkRelease.IsEnabled)return;
  checkRelease.IsEnabled=otherRelease.IsEnabled=false;
  versions.Children.Clear();
- checkingLatest=latest;
- installRequested=latest&&!background;
+ preview=null;choices.Visibility=Visibility.Collapsed;
+ restartButton.Visibility=Visibility.Collapsed;
  var label=Find<TextBlock>("UpdateLabel");
- label.Text="Checking…";ShowStatus(list?"Loading versions…":selectedVersion==null?"Checking for updates…":"Downloading v"+selectedVersion+"…");
+ label.Text="Checking…";ShowStatus(list?"Loading versions…":selectedVersion==null?"Checking for updates…":"Checking v"+selectedVersion+"…");
  try{
 
  ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
  if(list){var json=await Task.Run(()=>Metadata("?per_page=20"));ListVersions(json);return;}
- var folder=await Task.Run(()=>Download(selectedVersion));
- if(folder==null){ShowStatus("You have the latest available version.");return;}
- Offer(folder);
- if(installRequested && !closing){checkRelease.IsEnabled=true;ApplyReady();}
+ var info=await Task.Run(()=>CheckUpdate(selectedVersion));
+ if(closing)return;
+ if(info==null){ShowStatus("You have the latest available version.");return;}
+ preview=info;
+ label.Text="Update available";
+ ShowStatus("Nivaro v"+info.Version+"   ·   "+MB(info.File.size)+"\nDownloading will restart Nivaro and disconnect the PC and phones.");
+ choices.Visibility=Visibility.Visible;
  }catch(WebException e){
  var res=e.Response as HttpWebResponse;int status=res==null?0:(int)res.StatusCode;if(res!=null)res.Dispose();
  if(status==401||status==403||status==404){
@@ -290,12 +347,11 @@ partial class PanelApp {
  }catch(Exception e){ShowStatus(e.Message,true);}
  finally{
  checkRelease.IsEnabled=otherRelease.IsEnabled=true;
- checkingLatest=installRequested=false;
- if(ready!=null)label.Text="Update ready";else if(label.Text=="Checking…")label.Text="Check for updates";}
+ if(preview==null&&ready!=null){restartButton.Visibility=Visibility.Visible;label.Text="Update ready";}else if(label.Text=="Checking…")label.Text="Check for updates";}
  }
 
  async void UpdateApp(Button button){
- var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.48  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
+ var picker=new Microsoft.Win32.OpenFileDialog{Title="Nivaro 0.8.55  /  Select a newer release ZIP",Filter="Nivaro release (*.zip)|*.zip",CheckFileExists=true};
  if(picker.ShowDialog(w)!=true)return;
  string zip=picker.FileName;
  if(MessageBox.Show(w,"Prepare this in-place update? You can choose when to restart. Only use a trusted ZIP. Publisher signatures are not verified.\n\n"+Path.GetFileName(zip),"Nivaro update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -391,7 +447,14 @@ partial class PanelApp {
  static string root=NivaroUpdate.Target;
  static string engine=Path.Combine(root,"sing-box.exe");
 
- static string setting=Path.Combine(root,"LastSNI.txt");
+ static string setting {get{
+     var shared=RegistryMachineInstall();
+     return Path.Combine(shared?storage:root,"LastSNI.txt");
+ }}
+ static bool RegistryMachineInstall(){
+     var path=Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\Software\Nivaro","InstallPath",null) as string;
+     return path!=null && String.Equals(path.TrimEnd('\\'),root.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase);
+ }
  static Stream Resource(string n){return Assembly.GetExecutingAssembly().GetManifestResourceStream(n);}
  static bool Valid(string s){return s.Length<=253 && Regex.IsMatch(s,@"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z");}
  static void Verify(string path,string hash){
@@ -1158,6 +1221,13 @@ partial class PanelApp {
  var ok=GoogleProbe(new CdnProfile());
  var bad=GoogleProbe(ManualProfile(new System.Collections.Generic.Dictionary<string,string>{{"Protocol","SOCKS5"},{"Server","127.0.0.1"},{"Port","1"}}));
  panel.Find<Button>("CloudPreset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ panel.Find<Button>("SaveProbe").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ if(File.ReadAllText(ProbePath)!=CloudProbe||panel.savedProbe!=CloudProbe)throw new Exception("Ping URL not saved");
+ panel.Find<TextBox>("ProbeUrl").Text="file:///invalid";
+ panel.Find<Button>("SaveProbe").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ if(File.ReadAllText(ProbePath)!=CloudProbe)throw new Exception("Invalid URL overwrote saved URL");
+ File.Delete(ProbePath);
+ panel.Find<Button>("CloudPreset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  var cloud=GoogleProbe(new CdnProfile(),panel.Find<TextBox>("ProbeUrl").Text);
  panel.Find<Button>("GooglePreset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  if(panel.Find<TextBox>("ProbeUrl").Text!=DefaultProbe)throw new Exception("Google preset failed");
@@ -1167,6 +1237,9 @@ partial class PanelApp {
  if(countBefore!=initialCount+1 || LoadProfile().Server!=beforeManual.Server)throw new Exception("Active import failed");
  panel.ManualEditor("SOCKS5");
  panel.child=null;
+ panel.Find<Button>("ProxyProbe").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+ if(panel.Find<TextBlock>("ProxyProbeResult").Text!="Start proxy first")throw new Exception("Stopped proxy test");
+
  var persisted=LoadProfile();
  if(persisted.Saved.Length!=countBefore+1 || persisted.Saved.Last().Name!="Save test" || persisted.Server!=beforeManual.Server || panel.Find<StackPanel>("Servers").Children.Count!=countBefore+1)throw new Exception("Manual save failed");
  cdn=beforeManual;

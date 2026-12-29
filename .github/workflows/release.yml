@@ -29,5 +29,6 @@ jobs:
           Copy-Item -Path Source,*.cmd,Rebuild.ps1,Readme.txt,SNI.json,Nivaro.exe,sing-box.exe,libcronet.dll,LICENSE -Destination $dir -Recurse
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
           .\Installer.ps1
-          gh release create "v$v" "$dir.zip" "$dir-Setup.msi" "$dir-Setup.exe" --target $env:GITHUB_SHA --title "Nivaro $v" --generate-notes
+          $title=if($v -eq "0.8.55"){"Nivaro Test $v"}else{"Nivaro $v"}
+          gh release create "v$v" "$dir.zip" "$dir-Setup.msi" "$dir-Setup.exe" --target $env:GITHUB_SHA --title "$title" --generate-notes
           if($LASTEXITCODE){throw 'Release failed'}

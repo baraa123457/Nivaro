@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System;
 using System.IO;
@@ -79,7 +79,7 @@ partial class PanelApp {
         return profile;
     }
     static string ApplyCdn(string json) {
-        return ApplyCdn(json,cdn);
+        return ApplyDnsSettings(ApplyCdn(json,cdn));
     }
     static string ApplyCdn(string json,CdnProfile cdn) {
         if(!cdn.Enabled) return json;
@@ -491,3 +491,114 @@ partial class PanelApp {
 
 
 
+
+
+partial class PanelApp {
+    public class DnsSettings {
+        public bool Enabled;
+        public string Protocol="DoH", Server="1.1.1.1", Tls="cloudflare-dns.com", Overrides="", Domains="", Alternate="";
+    }
+    static string DnsSettingsPath {get{return Path.Combine(storage,"dns-settings.json");}}
+    static DnsSettings ReadDnsSettings(){
+        return File.Exists(DnsSettingsPath)?serializer.Deserialize<DnsSettings>(File.ReadAllText(DnsSettingsPath)):new DnsSettings();
+    }
+    static string[] DnsLines(string s){
+        return (s??"").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
+    }
+    static void CheckResolver(string s){
+        IPAddress ip;
+        if(!IPAddress.TryParse(s,out ip))throw new FormatException("Enter a resolver IP address.");
+    }
+    static string CheckedDnsName(string s){
+        s=s.Trim().TrimEnd('.').ToLowerInvariant();
+        if(Uri.CheckHostName(s)!=UriHostNameType.Dns || s.Contains("_") || s.Length>253)throw new FormatException("Invalid DNS hostname: "+s);
+        return s;
+    }
+    static string ApplyDnsSettings(string json){
+        return WithDnsSettings(json,ReadDnsSettings());
+    }
+    static string WithDnsSettings(string json,DnsSettings settings){
+        if(!settings.Enabled)return json;
+        CheckResolver(settings.Server);
+        if(!new[]{"UDP","DoH","DoT"}.Contains(settings.Protocol))throw new FormatException("Choose a DNS protocol.");
+        var doc=(Map)serializer.DeserializeObject(json);
+        var route=(Map)doc["route"];
+        var resolver=new Map{{"tag","custom-dns"},{"type",settings.Protocol=="UDP"?"udp":settings.Protocol=="DoH"?"https":"tls"},{"server",settings.Server}};
+        if(settings.Protocol!="UDP")resolver["tls"]=new {enabled=true,server_name=CheckedDnsName(settings.Tls)};
+        if(settings.Protocol=="DoH")resolver["path"]="/dns-query";
+        var outbound=(Map)((object[])doc["outbounds"])[0];
+        if((string)outbound["type"]!="direct"){
+            if((string)outbound["type"]=="http" || (string)outbound["type"]=="ssh"){
+                if(settings.Protocol=="UDP" || DnsLines(settings.Domains).Length>0)
+                    throw new FormatException("This VPN supports TCP only. Select DoH or DoT and clear alternate UDP DNS.");
+            }
+            resolver["detour"]=outbound["tag"];
+        }
+        var servers=new System.Collections.Generic.List<object>{resolver,new {type="local",tag="bootstrap"}};
+        var dnsRules=new System.Collections.Generic.List<object>();
+        var hosts=new Map();
+        foreach(var line in DnsLines(settings.Overrides)){
+            var pair=line.Split('=');
+            if(pair.Length!=2)throw new FormatException("Use hostname = IP for each override.");
+            var name=CheckedDnsName(pair[0]);
+            var ip=pair[1].Trim();
+            CheckResolver(ip);
+            if(hosts.ContainsKey(name))throw new FormatException("Duplicate hostname: "+name);
+            hosts.Add(name,new[]{ip});
+        }
+        if(hosts.Count>0){
+            servers.Add(new Map{{"type","hosts"},{"tag","custom-hosts"},{"predefined",hosts}});
+            dnsRules.Add(new {domain=hosts.Keys.ToArray(),action="route",server="custom-hosts"});
+        }
+        var domains=DnsLines(settings.Domains).Select(CheckedDnsName).Distinct().ToArray();
+        if(domains.Length>0){
+            CheckResolver(settings.Alternate);
+            var alternate=new Map{{"type","udp"},{"tag","alternate-dns"},{"server",settings.Alternate}};
+            if((string)outbound["type"]!="direct")alternate["detour"]=outbound["tag"];
+            servers.Add(alternate);
+            dnsRules.Add(new {domain_suffix=domains,action="route",server="alternate-dns"});
+        }
+        doc["dns"]=new {servers=servers.ToArray(),rules=dnsRules.ToArray(),final="custom-dns"};
+        route["default_domain_resolver"]="custom-dns";
+        var rules=((object[])route["rules"]).Cast<Map>().Where(r=>!r.ContainsKey("action") || (string)r["action"]!="hijack-dns");
+        route["rules"]=new object[]{new {port=53,action="hijack-dns"}}.Concat(rules.Cast<object>()).ToArray();
+        return serializer.Serialize(doc);
+    }
+    void SetupDnsSettings(){
+        var status=Find<TextBlock>("DnsStatus");
+        DnsSettings settings=new DnsSettings();
+        try{settings=ReadDnsSettings();}catch{status.Text="Could not read saved DNS settings.";}
+        Find<CheckBox>("CustomDns").IsChecked=settings.Enabled;
+        Find<ComboBox>("DnsProtocol").SelectedIndex=Array.IndexOf(new[]{"UDP","DoH","DoT"},settings.Protocol);
+        Find<TextBox>("DnsServer").Text=settings.Server;
+        Find<TextBox>("DnsTls").Text=settings.Tls;
+        Find<TextBox>("DnsOverrides").Text=settings.Overrides;
+        Find<TextBox>("DnsDomains").Text=settings.Domains;
+        Find<TextBox>("DnsAlternate").Text=settings.Alternate;
+        Find<Button>("SaveDns").Click+=delegate{
+            if(!CanSwitch())return;
+            try{
+                var choice=Find<ComboBox>("DnsProtocol").SelectedItem as ComboBoxItem;
+                var next=new DnsSettings{Enabled=Find<CheckBox>("CustomDns").IsChecked==true,
+                    Protocol=choice==null?"":choice.Content.ToString(),Server=Find<TextBox>("DnsServer").Text.Trim(),
+                    Tls=Find<TextBox>("DnsTls").Text.Trim(),Overrides=Find<TextBox>("DnsOverrides").Text,
+                    Domains=Find<TextBox>("DnsDomains").Text,Alternate=Find<TextBox>("DnsAlternate").Text.Trim()};
+                using(var reader=new StreamReader(Resource("profile")))WithDnsSettings(ApplyCdn(reader.ReadToEnd(),cdn),next);
+                Directory.CreateDirectory(storage);
+                var temp=DnsSettingsPath+".tmp";
+                File.WriteAllText(temp,serializer.Serialize(next));
+                if(File.Exists(DnsSettingsPath))File.Replace(temp,DnsSettingsPath,null);else File.Move(temp,DnsSettingsPath);
+                status.Text="Saved. Applies when PC or phone tunnels start.";
+            }catch(Exception e){status.Text=e.Message;}
+        };
+        Find<Button>("DnsHostEdit").Click+=delegate{Navigate("Vpn");EditMode();};
+        Find<Button>("DnsTest").Click+=async delegate{
+            var b=Find<Button>("DnsTest");var result=Find<TextBlock>("DnsTestResult");
+            b.IsEnabled=false;result.Text="Testing...";
+            var clock=Stopwatch.StartNew();
+            try{result.Text=await ResolveName(Find<TextBox>("DnsTestName").Text.Trim())+"  /  "+clock.ElapsedMilliseconds+" ms";}
+            catch(Exception e){result.Text=e.Message;}
+            finally{b.IsEnabled=true;}
+        };
+    }
+}

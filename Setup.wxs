@@ -5,6 +5,9 @@
     <MediaTemplate EmbedCab="yes"/>
     <Icon Id="NivaroIcon.exe" SourceFile="Source\Nivaro.ico"/>
     <Property Id="ARPPRODUCTICON" Value="NivaroIcon.exe"/>
+    <Property Id="INSTALLDIR" Secure="yes">
+      <RegistrySearch Id="CurrentLocation" Root="HKCU" Key="Software\Nivaro" Name="InstallPath" Type="raw" Win64="yes"/>
+    </Property>
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="DesktopFolder"/>
       <Directory Id="ProgramMenuFolder"/>

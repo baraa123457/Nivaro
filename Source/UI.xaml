@@ -129,11 +129,13 @@
 <Button Name="PhonesNav" Height="50" Margin="0,3" HorizontalContentAlignment="Left"><StackPanel Orientation="Horizontal" Width="145"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE8EA;" Margin="0,2,10,0"/><TextBlock Text="Phone connection" FontSize="13"/></StackPanel></Button>
 <Button Name="QualityNav" Height="50" Margin="0,3" HorizontalContentAlignment="Left"><StackPanel Orientation="Horizontal" Width="145"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE9D9;" Margin="0,2,10,0"/><TextBlock Text="Test packet loss" FontSize="13"/></StackPanel></Button>
 <Button Name="PingNav" Height="50" Margin="0,3" HorizontalContentAlignment="Left"><StackPanel Orientation="Horizontal" Width="145"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE968;" Margin="0,2,10,0"/><TextBlock Text="Ping" FontSize="13"/></StackPanel></Button>
+<Button Name="DnsNav" Height="50" Margin="0,3" HorizontalContentAlignment="Left"><StackPanel Orientation="Horizontal" Width="145"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE774;" Margin="0,2,10,0"/><TextBlock Text="DNS &amp; Host" FontSize="13"/></StackPanel></Button>
+
 </StackPanel>
 </Border>
 <ScrollViewer Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Margin="24,16">
-<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub and install the latest update. Restart disconnects PC and phones. Right-click for versions. Shift-click for local ZIP."><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.48" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro" FontSize="26" FontWeight="Bold"/></DockPanel>
+<DockPanel><Button Name="Update" DockPanel.Dock="Right" Background="#192638" VerticalAlignment="Center" ToolTip="Check GitHub and review the download size before installing. Restart disconnects PC and phones. Right-click for versions. Shift-click for local ZIP."><StackPanel Width="122"><TextBlock Name="VersionLabel" Text="v0.8.55" FontSize="15" FontWeight="Bold" Foreground="#F3F7FF"/><TextBlock Name="UpdateLabel" Text="Check for updates" FontWeight="Normal" FontSize="13" Foreground="#BCCDE1" Margin="0,2,0,0"/></StackPanel></Button><Image Name="Logo" Width="44" Height="44" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" Text="Nivaro Test" FontSize="26" FontWeight="Bold"/></DockPanel>
 <StackPanel Name="ProxyPage">
 <Border Background="#162336" CornerRadius="16" Padding="20,16" Margin="0,10,0,10">
 <DockPanel><StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
@@ -143,6 +145,7 @@
 <StackPanel VerticalAlignment="Center">
 <StackPanel Orientation="Horizontal"><Ellipse Name="Light" Width="11" Height="11" Fill="#91A4BE" Margin="0,3,10,0"/><TextBlock Name="State" Text="Local proxy" FontWeight="SemiBold" FontSize="21"/></StackPanel>
 <TextBlock Name="Detail" TextWrapping="Wrap" Foreground="#BBCBE1" Margin="0,5,0,0" Text="Stopped"/>
+<DockPanel Margin="0,8,0,0"><Button Name="ProxyProbe" Content="Try ping" Background="#25475D" Foreground="#A9F1DC" DockPanel.Dock="Left" Margin="0,0,10,0"/><TextBlock Name="ProxyProbeResult" Foreground="#84EBCD" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/></DockPanel>
 </StackPanel></DockPanel></Border>
 <DockPanel><Button DockPanel.Dock="Right" Name="Mode" Background="#25475D" Foreground="#A9F1DC" Margin="6,0,0,0"/><Button DockPanel.Dock="Right" Name="Reset" Content="Clear" Background="#22324B" Foreground="#CAF0FF" FontSize="12"/><TextBlock Name="ModeTitle" Text="SNI" VerticalAlignment="Center" FontWeight="SemiBold"/></DockPanel>
 <TextBox Name="Domain" Margin="0,6,0,4" FontSize="16" Text="" MaxLength="253"/>
@@ -150,11 +153,10 @@
 <Button Name="LocalOnly" Content="Switch to Local proxy" Margin="0,12,0,0" Background="#BCD6FF"/>
 <Border Background="#162336" CornerRadius="14" Padding="16,12" Margin="0,12,0,0">
 <StackPanel Name="LoopSettings">
-<CheckBox Name="LoopEnabled" Content="Local WebSocket" Foreground="White" FontWeight="SemiBold"/>
+<CheckBox Name="LoopEnabled" Content="WebSocket" Foreground="White" FontWeight="SemiBold"/>
 <StackPanel Name="LoopFields" Visibility="Collapsed">
 <TextBlock Text="Custom Host" Margin="0,10,0,4"/>
 <TextBox Name="LoopHost" MaxLength="253" ToolTip="Numeric labels and a final dot are allowed. Enter the host only, without a port or path."/>
-<TextBlock Text="PC TCP only · Host stays on 127.0.0.1. External connections and UDP keep their normal routes." TextWrapping="Wrap" Foreground="#A8BCD6" FontSize="12" Margin="0,6,0,0"/>
 </StackPanel></StackPanel></Border>
 <DockPanel Margin="0,12,0,0"><Button DockPanel.Dock="Right" Name="Log" Content="Stability log" Background="#BCD6FF"/><TextBlock Name="Health" Foreground="#BBF4E2" FontSize="13" VerticalAlignment="Center" Text="Checks while connected"/></DockPanel>
 </StackPanel>
@@ -165,28 +167,62 @@
 <Button Name="StopPcVpn" Content="Stop VPN on PC only" Visibility="Collapsed" Background="#BCD6FF" Foreground="#101B29" Margin="0,6,0,0" VerticalAlignment="Center" ToolTip="Connected phones will stay online."/></StackPanel>
 <Button Name="VpnToggle" DockPanel.Dock="Right" Style="{StaticResource PlayButton}"/>
 <StackPanel VerticalAlignment="Center"><TextBlock Name="VpnName" Text="VPN" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-<TextBlock Name="VpnStatus" Foreground="#BBCBE1" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></DockPanel></Border>
+<TextBlock Name="VpnStatus" Foreground="#BBCBE1" TextWrapping="Wrap" Margin="0,4,0,0"/><DockPanel Margin="0,8,0,0"><Button Name="VpnProbe" Content="Try ping" Background="#25475D" Foreground="#A9F1DC" DockPanel.Dock="Left" Margin="0,0,10,0"/><TextBlock Name="VpnProbeResult" Foreground="#84EBCD" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/></DockPanel>
+</StackPanel></DockPanel></Border>
 <DockPanel Margin="0,16,0,12"><Button Name="Manual" Content="+ Manual" DockPanel.Dock="Right" Margin="6,0,0,0"/><Button Name="Manage" Content="Manage profiles" DockPanel.Dock="Right"/><TextBlock Text="VPN servers" FontSize="20" FontWeight="SemiBold"/></DockPanel>
 <UniformGrid Columns="2"><Button Name="ClipboardImport" ToolTip="VLESS, Trojan WS + TLS or shared Nivaro JSON · One link per line" Content="Import from clipboard" Background="#BCD6FF" Margin="0,0,4,0"/><Button Name="FileImport" ToolTip="VLESS, Trojan WS + TLS or shared Nivaro JSON · One link per line" Content="Import from file" Background="#BCD6FF" Margin="4,0,0,0"/></UniformGrid>
 
 <TextBlock Name="ServerInfo" TextWrapping="Wrap" Margin="2,12,0,8" Foreground="#A8BCD6" FontSize="13"/>
 <Border Background="#162336" CornerRadius="14" Padding="14,6"><StackPanel Name="Servers"/></Border>
+<Expander Header="Test all VPN servers" Foreground="#BCD6FF" Margin="0,12,0,0"><StackPanel>
+<UniformGrid Columns="2" Margin="0,8"><Button Name="GoogleServers" Content="Ping all · HTTP" Margin="0,0,4,0" ToolTip="Time a web request through each VPN, including startup and response download."/><Button Name="PingServers" Content="Ping all · TCP" Background="#25475D" Foreground="#A9F1DC" Margin="4,0,0,0"/></UniformGrid>
+<Button Name="CancelBatch" Content="Stop testing" Visibility="Collapsed" Background="#BCD6FF" Margin="0,0,0,8"/>
+<TextBlock Name="PingInfo" TextWrapping="Wrap" Foreground="#BBCBE1" Margin="0,2,0,6"/>
+<StackPanel Name="PingResults"/></StackPanel></Expander>
 </StackPanel>
 <StackPanel Name="PingPage" Visibility="Collapsed">
 <Border Background="#162336" CornerRadius="16" Padding="18,14" Margin="0,10,0,0"><StackPanel>
 <TextBlock Text="Ping" FontSize="20" FontWeight="SemiBold"/>
-<TextBlock Text="HTTP tests the URL through each VPN. TCP tests the server connection only." TextWrapping="Wrap" Foreground="#BBCBE1" Margin="0,6,0,0"/>
+<TextBlock Text="Save a test URL here, then use Try ping on Proxy or VPN." TextWrapping="Wrap" Foreground="#BBCBE1" Margin="0,6,0,0"/>
 <DockPanel Margin="0,12,0,5">
 <Button Name="CloudPreset" DockPanel.Dock="Right" Content="Cloudflare" Background="#25475D" Foreground="#C3E0FF" Margin="6,0,0,0"/>
 <Button Name="GooglePreset" DockPanel.Dock="Right" Content="Google DNS" Background="#25475D" Foreground="#C3E0FF"/>
 <TextBlock Text="HTTP ping URL" FontWeight="SemiBold" VerticalAlignment="Center"/>
 </DockPanel>
-<TextBox Name="ProbeUrl" MaxLength="2048" ToolTip="Enter an HTTP or HTTPS URL. Saved when you run HTTP ping. Use a small public page."/>
-<UniformGrid Columns="2" Margin="0,8"><Button Name="GoogleServers" Content="Ping all · HTTP" Margin="0,0,4,0" ToolTip="Time a web request through each VPN, including startup and response download."/><Button Name="PingServers" Content="Ping all · TCP" Background="#25475D" Foreground="#A9F1DC" Margin="4,0,0,0"/></UniformGrid>
+<TextBox Name="ProbeUrl" MaxLength="2048" ToolTip="Enter an HTTP or HTTPS URL. Use a small public page."/>
+<DockPanel Margin="0,12,0,0"><Button Name="SaveProbe" Content="Save URL" DockPanel.Dock="Right" Margin="10,0,0,0"/><TextBlock Name="ProbeStatus" Foreground="#9DD9EB" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
 </StackPanel></Border>
-<TextBlock Text="Server results" FontSize="18" FontWeight="SemiBold" Margin="0,18,0,4"/>
-<TextBlock Name="PingInfo" Foreground="#BBCBE1" TextWrapping="Wrap" Margin="0,0,0,10" Text="Choose a test to check your saved VPN servers."/>
-<StackPanel Name="PingResults"/>
+<Border Background="#162336" CornerRadius="16" Padding="18,14" Margin="0,12,0,0"><StackPanel>
+<TextBlock Text="Hostname lookup" FontSize="18" FontWeight="SemiBold"/>
+<TextBlock Text="Find IPv4 and IPv6 addresses using Windows DNS." Foreground="#BBCBE1" Margin="0,4,0,10"/>
+<DockPanel><Button Name="ResolveHost" Content="Look up" DockPanel.Dock="Right" Margin="8,0,0,0"/><TextBox Name="LookupName" MaxLength="253" ToolTip="Enter a hostname, such as example.org"/></DockPanel>
+<TextBox Name="LookupResult" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" Margin="0,10,0,0" Foreground="#88EFCE"/>
+</StackPanel></Border>
+</StackPanel>
+<StackPanel Name="DnsPage" Visibility="Collapsed">
+<Border Background="#162336" CornerRadius="16" Padding="18,14" Margin="0,10,0,0"><StackPanel>
+<TextBlock Text="DNS settings" FontSize="20" FontWeight="SemiBold"/>
+<CheckBox Name="CustomDns" Content="Enable custom DNS" Margin="0,12,0,10"/>
+<TextBlock Text="Protocol" Margin="0,4"/><ComboBox Name="DnsProtocol" Style="{StaticResource PhonePicker}"><ComboBoxItem Content="UDP"/><ComboBoxItem Content="DoH"/><ComboBoxItem Content="DoT"/></ComboBox>
+<TextBlock Text="Resolver IP" Margin="0,8,0,4"/><TextBox Name="DnsServer" />
+<TextBlock Text="TLS certificate hostname (DoH / DoT)" Margin="0,8,0,4"/><TextBox Name="DnsTls"/>
+<TextBlock Text="DNS overrides (hostname = IP, one per line)" Margin="0,8,0,4"/><TextBox Name="DnsOverrides" AcceptsReturn="True" Height="72" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+<TextBlock Text="Split DNS domain suffixes (one per line)" Margin="0,8,0,4"/><TextBox Name="DnsDomains" AcceptsReturn="True" Height="58" VerticalScrollBarVisibility="Auto"/>
+<TextBlock Text="Alternate resolver IP for these domains (UDP)" Margin="0,8,0,4"/><TextBox Name="DnsAlternate"/>
+<Button Name="SaveDns" Content="Save DNS settings" Margin="0,12,0,0"/>
+<TextBlock Name="DnsStatus" Foreground="#9DD9EB" TextWrapping="Wrap" Margin="0,6,0,0"/>
+</StackPanel></Border>
+<Border Background="#162336" CornerRadius="16" Padding="18,14" Margin="0,12,0,0"><StackPanel>
+<TextBlock Text="DNS response test" FontSize="18" FontWeight="SemiBold"/>
+<TextBlock Text="Uses the Windows DNS path. Start the PC tunnel to test saved settings." TextWrapping="Wrap" Margin="0,6,0,8"/>
+<DockPanel><Button Name="DnsTest" DockPanel.Dock="Right" Content="Test" Margin="8,0,0,0"/><TextBox Name="DnsTestName" Text="example.com"/></DockPanel>
+<TextBlock Name="DnsTestResult" TextWrapping="Wrap" Foreground="#88EFCE" Margin="0,6,0,0"/>
+</StackPanel></Border>
+<Border Background="#162336" CornerRadius="16" Padding="18,14" Margin="0,12,0,0"><StackPanel>
+<TextBlock Text="WebSocket Host" FontSize="18" FontWeight="SemiBold"/>
+<TextBlock Text="Edit the WebSocket Host and TLS certificate hostname on a compatible VPN server profile." TextWrapping="Wrap" Margin="0,6,0,8"/>
+<Button Name="DnsHostEdit" Content="Manage server profiles"/>
+</StackPanel></Border>
 </StackPanel>
 <StackPanel Name="PhonesPage" Visibility="Collapsed">
 <Border Background="#173447" CornerRadius="14" Padding="16,13" Margin="0,14,0,0">

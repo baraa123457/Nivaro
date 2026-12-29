@@ -43,3 +43,6 @@ For maintainers, update the source and executable version first, then change VER
 Local WebSocket is optional. Its custom Host stays on the PC. UDP follows the usual route. Google HTTPS testing measures the full request through each saved server, including startup.
 
 Share copies one profile including its credentials. Only share with trusted recipients. Ping all tests DNS over HTTPS via Google (8.8.8.8) through each profile. Blank ping fields use 8.8.8.8.
+
+### Nivaro Test 0.8.55
+Open DNS & Host to optionally choose UDP, DNS-over-HTTPS, or DNS-over-TLS. Enter the resolver IP and, for encrypted DNS, its certificate hostname. The override list uses exact hostnames and IP addresses; split DNS selects an alternate UDP resolver by suffix. Save with all tunnels stopped. The DNS test times the Windows lookup path (including any cached results). VPN WebSocket Host and TLS hostname remain profile-specific.

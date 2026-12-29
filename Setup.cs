@@ -11,21 +11,8 @@ using System.Text;
 using System.Security.Principal;
 
 
-class Setup : Form {
-    TextBox folder=new TextBox();
-    Button browse=new Button(), next=new Button();
-    CheckBox launch=new CheckBox();
-    Label hint=new Label();
-    bool complete,working;
-    string target;
-    T Place<T>(T c,string title,int x,int y,int width,int height) where T:Control {
-        c.Text=title;c.SetBounds(x,y,width,height);Controls.Add(c);
-        if(c is Button){
-            var b=(Button)(Control)c;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;
-            b.BackColor=Color.FromArgb(101,224,189);b.ForeColor=BackColor;
-        }
-        return c;
-    }
+class Setup {
+    static bool machine;
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access,bool inherit,int id);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr process,int flags,StringBuilder name,ref int length);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
@@ -38,123 +25,36 @@ class Setup : Form {
             return value.ToString();
         }finally{if(handle!=IntPtr.Zero)CloseHandle(handle);}
     }
-    static Process Running(){
-        Process match=null;
+    static System.Collections.Generic.List<Process> Running(string target){
+        var match=new System.Collections.Generic.List<Process>();
         foreach(var p in Process.GetProcessesByName("Nivaro")){
             if(p.SessionId!=Process.GetCurrentProcess().SessionId)continue;
-            if(match!=null)throw new Exception("Multiple copies are running. Close the other copies and retry.");
-            match=p;
+            if(Matches(p,target))match.Add(p);
         }
+        match.Sort((a,b)=>a.MainWindowTitle.Contains("Network control").CompareTo(b.MainWindowTitle.Contains("Network control")));
         return match;
     }
     static bool CloseApp(Process p,string file){
-        if(Process.GetProcessesByName("Nivaro").Length==0)return true;
-        if(!String.Equals(Image(p),file,StringComparison.OrdinalIgnoreCase)||!String.Equals(Path.GetFileName(file),"Nivaro.exe",StringComparison.OrdinalIgnoreCase))return false;
+        if(p.HasExited)return true;
+        if(!Matches(p,file)||!String.Equals(Path.GetFileName(file),"Nivaro.exe",StringComparison.OrdinalIgnoreCase))return false;
         return p.CloseMainWindow()&&p.WaitForExit(20000);
     }
-    static void Shutdown(Process p,string file){
-        try{if(CloseApp(p,file))return;}catch(System.ComponentModel.Win32Exception){}
-        if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){
-            using(var helper=Process.Start(new ProcessStartInfo(Application.ExecutablePath,"--close "+p.Id+" \""+file+"\""){UseShellExecute=true,Verb="runas"})){
-                helper.WaitForExit();if(helper.ExitCode==0)return;
-            }
-        }
-        throw new Exception("Nivaro did not close. Update cancelled. No files replaced.");
-    }
     static bool SettingsOnly(string dir){
-        return Directory.Exists(dir)&&File.Exists(Path.Combine(dir,"LastSNI.txt"))&&Directory.GetFileSystemEntries(dir).Length==1;
-    }
-    static string LegacyFolder(string dir){
-        var parent=Path.GetDirectoryName(dir);
-        if(!Directory.Exists(parent))return dir;
-        Version best=null;
-        string selected=dir;
-        foreach(string candidate in Directory.GetDirectories(parent,"Nivaro-*")){
-            Version v;
-            string file=Path.Combine(candidate,"Nivaro.exe");
-            if(!Version.TryParse(Path.GetFileName(candidate).Substring("Nivaro-".Length),out v)||!File.Exists(file))continue;
-            if(best==null||v>best){best=v;selected=candidate;}
+        foreach(var file in Directory.GetFileSystemEntries(dir)){
+            var name=Path.GetFileName(file);
+            if(name!="LastSNI.txt"&&name!="Nivaro.Update.exe")return false;
         }
-        return selected;
+        return true;
     }
-    Setup(){
-        Text="Nivaro Setup";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        Font=new Font("Segoe UI",10);ClientSize=new Size(560,296);
-        BackColor=Color.FromArgb(12,19,31);ForeColor=Color.White;
-        StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;
-        Place(new Label(),"Nivaro   /   Setup",24,20,500,45).Font=new Font("Segoe UI",18,FontStyle.Bold);
-        Place(new Label(),"Installation folder",26,78,470,24);
-        var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Nivaro");
-        Place(folder,dir,28,108,395,30);
-        Place(browse,"Browse…",434,104,98,34);
-        Place(hint,"Your saved profiles stay in place.",26,152,506,60);
-        Place(launch,"Launch Nivaro after setup",26,230,315,36);launch.Checked=true;
-        Place(next,"Install",396,226,136,40);
-        AcceptButton=next;
-        try{
-            var active=Running();
-            string saved=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Nivaro","InstallPath",null) as string;
-            if(active!=null)folder.Text=Path.GetDirectoryName(Image(active));
-            else if(saved!=null&&File.Exists(Path.Combine(saved,"Nivaro.exe")))folder.Text=saved;
-            else if(!File.Exists(Path.Combine(dir,"Nivaro.exe")))folder.Text=LegacyFolder(dir);
-            if(File.Exists(Path.Combine(folder.Text,"Nivaro.exe"))){
-                next.Text="Update";folder.ReadOnly=true;browse.Enabled=false;
-                hint.Text=active!=null?"Update closes Nivaro and briefly disconnects PC and phones. Your profiles are kept.":"Update in this folder. Your profiles are kept.";
-            }
-        }catch(Exception e){hint.Text=e.Message;}
-        browse.Click+=delegate{
-            using(var d=new FolderBrowserDialog{Description="Choose the installation folder for Nivaro",SelectedPath=folder.Text}){
-                if(d.ShowDialog(this)==DialogResult.OK)
-                    folder.Text=File.Exists(Path.Combine(d.SelectedPath,"Nivaro.exe"))||String.Equals(Path.GetFileName(d.SelectedPath),"Nivaro",StringComparison.OrdinalIgnoreCase)?d.SelectedPath:Path.Combine(d.SelectedPath,"Nivaro");
-            }
-        };
-        FormClosing+=delegate(object sender,FormClosingEventArgs e){e.Cancel=working;};
-        next.Click+=async delegate{
-            try{
-                if(complete){
-                    if(launch.Checked)Process.Start(new ProcessStartInfo(target){WorkingDirectory=Path.GetDirectoryName(target),UseShellExecute=true});
-                    Close();return;
-                }
-                var running=Running();
-                if(running!=null)folder.Text=Path.GetDirectoryName(Image(running));
-                string path=folder.Text.Trim();
-                if(path.Length<4 || path[1]!=':' || path[2]!='\\' || path.Contains("\""))throw new Exception("Choose a local folder, for example D:\\Apps\\Nivaro.");
-                path=Path.GetFullPath(path).TrimEnd('\\');
-                if(path.Length<4 || path.Length>220)throw new Exception("Choose a shorter folder path below a drive root.");
-                target=Path.Combine(path,"Nivaro.exe");
-                if(Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length>0 && !File.Exists(target) && !SettingsOnly(path))
-                    throw new Exception("Please choose an empty folder or your existing Nivaro folder.");
-                if(running!=null&&!String.Equals(Image(running),target,StringComparison.OrdinalIgnoreCase))
-                    throw new Exception("The running folder changed. Reopen Setup to update the active copy.");
-                bool update=File.Exists(target);
-                if(update){
-                    if(new Version(FileVersionInfo.GetVersionInfo(target).FileVersion)>new Version(Assembly.GetExecutingAssembly().GetName().Version.ToString()))throw new Exception("A newer version is already installed.");
-                    using(var probe=new FileStream(Path.Combine(path,Guid.NewGuid().ToString("N")),FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)){}
-                }
-                if(running!=null && MessageBox.Show(this,"Close Nivaro and update in this folder?\n"+path+"\nPC and phone connections will be interrupted.","Update Nivaro",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
-                folder.Text=path;working=true;folder.ReadOnly=true;browse.Enabled=next.Enabled=false;
-                if(running!=null){
-                    hint.Text="Closing Nivaro…";
-                    await Task.Run(()=>Shutdown(running,target));
-                }
-                hint.Text=update?"Updating Nivaro…":"Installing Nivaro…";
-                await Task.Run(()=>Install(path));
-                if(!File.Exists(target)||FileVersionInfo.GetVersionInfo(target).FileVersion!=Assembly.GetExecutingAssembly().GetName().Version.ToString())throw new Exception("Windows Installer did not put Nivaro here. Check your existing installation.");
-                string oldSetting=Path.Combine(dir,"LastSNI.txt"),newSetting=Path.Combine(path,"LastSNI.txt");
-                if(SettingsOnly(dir)&&!File.Exists(newSetting)&&String.Equals(Path.GetDirectoryName(path),Path.GetDirectoryName(dir),StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(path).StartsWith("Nivaro-",StringComparison.OrdinalIgnoreCase))
-                    File.Copy(oldSetting,newSetting,false);
-                complete=true;
-                if(update&&launch.Checked){
-                    Process.Start(new ProcessStartInfo(target){WorkingDirectory=path,UseShellExecute=true});
-                    working=false;Close();return;
-                }
-                next.Text="Finish";hint.Text="Installation complete. Click Finish to continue.";
-            }catch(Exception ex){hint.Text=ex.Message;}
-            finally{working=false;next.Enabled=true;browse.Enabled=!complete&&next.Text!="Update";folder.ReadOnly=!browse.Enabled;}
-        };
+    static bool Matches(Process running,string target){
+        string image=Image(running);
+        if(String.Equals(image,target,StringComparison.OrdinalIgnoreCase))return true;
+        return String.Equals(Path.GetDirectoryName(image),Path.Combine(Path.GetPathRoot(target),"Config.Msi"),StringComparison.OrdinalIgnoreCase)
+            && String.Equals(Path.GetExtension(image),".rbf",StringComparison.OrdinalIgnoreCase)
+            && running.MainWindowTitle.Contains("Network control") && File.Exists(target);
     }
     static void Extract(string file){
-        using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("package"))
+        using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(machine?"machine":"package"))
         using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write))input.CopyTo(output);
     }
     static void Install(string path){
@@ -204,13 +104,36 @@ class Setup : Form {
             }
         }finally{try{File.Delete(temp);}catch(IOException){}}
     }
-    [STAThread] static void Main(string[] args){
-        if(args.Length==3&&args[0]=="--close"){
-            Environment.ExitCode=1;
-            try{var proc=Running();if(proc==null||(proc.Id==int.Parse(args[1])&&CloseApp(proc,args[2])))Environment.ExitCode=0;}catch{}
-            return;
-        }
-        Application.EnableVisualStyles();Application.Run(new Setup());
+    [STAThread] static int Main(string[] args){
+        try{
+            if(args.Length!=2 || (args[0]!="AllUsers" && args[0]!="CurrentUser"))return 2;
+            machine=args[0]=="AllUsers";
+            string path=Path.GetFullPath(args[1]).TrimEnd('\\');
+            if(path.Length<4||path.Length>220||path[1]!=':'||path.IndexOf(@"\Config.Msi\",StringComparison.OrdinalIgnoreCase)>=0||
+               path.EndsWith(@"\Config.Msi",StringComparison.OrdinalIgnoreCase)||path.Contains("\"")||
+               (path+"\\").StartsWith(Path.GetTempPath(),StringComparison.OrdinalIgnoreCase))
+                throw new Exception("Choose a permanent local installation folder.");
+            var reg=machine?Registry.LocalMachine:Registry.CurrentUser;
+            using(var key=reg.OpenSubKey(@"Software\Nivaro")){
+                var saved=key==null?null:key.GetValue("InstallPath") as string;
+                if(!String.IsNullOrEmpty(saved)&&!String.Equals(saved.TrimEnd('\\'),path,StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("The registered installation folder has changed. Reopen Setup.");
+            }
+            var target=Path.Combine(path,"Nivaro.exe");
+            if(Directory.Exists(path)&&!File.Exists(target)&&!SettingsOnly(path))
+                throw new Exception("Choose an empty folder or the existing Nivaro installation.");
+            if(File.Exists(target)&&new Version(FileVersionInfo.GetVersionInfo(target).FileVersion)>Assembly.GetExecutingAssembly().GetName().Version)
+                throw new Exception("A newer version is already installed.");
+            var running=Running(target);
+            if(running.Count>0){
+
+                if(MessageBox.Show("Close Nivaro to update? PC and phone connections will be interrupted.","Nivaro Setup",MessageBoxButtons.OKCancel)!=DialogResult.OK)return 3;
+                foreach(var instance in running) if(!CloseApp(instance,target))throw new Exception("Nivaro did not close. Exit it and retry.");
+                if(Running(target).Count>0)throw new Exception("Nivaro restarted. Close it and retry.");
+            }
+            Install(path);
+            return 0;
+        }catch(Exception e){MessageBox.Show(e.Message,"Nivaro Setup",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
     }
 }
 

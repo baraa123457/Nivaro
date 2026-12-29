@@ -32,7 +32,7 @@ partial class PanelApp {
         }catch(Exception e){MessageBox.Show(e.Message,"Nivaro");}
     }
     void Navigate(string page){
-        foreach(var id in new[]{"Proxy","Vpn","Phones","Quality","Ping"}){
+        foreach(var id in new[]{"Proxy","Vpn","Phones","Quality","Ping","Dns"}){
             var active=id==page;
             Find<StackPanel>(id+"Page").Visibility=active?Visibility.Visible:Visibility.Collapsed;
             var b=Find<Button>(id+"Nav");
@@ -61,16 +61,62 @@ partial class PanelApp {
         if(!text.StartsWith("{"))return ParseLink(text);
         return ManualProfile(serializer.Deserialize<Dictionary<string,string>>(text));
     }
+    static bool FitsQr(string value){return value.Length<=367 && value.All(c=>c<128);}
+    static void ExportProfile(string file,string value){
+        File.WriteAllText(file,value,new System.Text.UTF8Encoding(false));
+    }
     void ShareServer(CdnProfile p){
         var status=Find<TextBlock>("ServerInfo");
         try{
             string value=ShareText(p);
-            string format=value.StartsWith("{")?"Nivaro JSON":"VPN link";
-            if(MessageBox.Show(w,"Copy "+format+" for "+p.Label+"?\n\nIt contains access credentials and may be saved in clipboard history. Only share it with a trusted device.",
-                "Share VPN",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            Clipboard.SetText(value);
-            status.Text=format+" copied. On the other device, choose Import from clipboard.";
-        }catch(Exception){status.Text="Could not copy this profile. Check the settings and try again.";}
+            var dialog=new Window{Title="Nivaro   /   Share profile",Owner=w,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+                Width=426,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,Background=w.Background,Foreground=Brushes.White,FontFamily=w.FontFamily};
+            ThemeTitle(dialog);
+            var body=new StackPanel{Margin=new Thickness(20)};
+            dialog.Content=body;
+            body.Children.Add(new TextBlock{Text=p.Label,FontSize=18,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis});
+            body.Children.Add(new TextBlock{Text=(value.StartsWith("{")?"Nivaro JSON":"VPN link")+" contains credentials. Anyone with the QR, file or clipboard contents can use this profile.",TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(0,8,0,12),FontSize=14});
+            var image=new Image{Width=292,Height=292,Visibility=Visibility.Collapsed,Margin=new Thickness(0,10,0,0)};
+            RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.NearestNeighbor);
+            body.Children.Add(MenuAction("Copy to clipboard",delegate{
+                try{Clipboard.SetText(value);status.Text="Profile copied.";dialog.Close();}
+                catch{MessageBox.Show(dialog,"Clipboard unavailable. Try again.");}
+            }));
+            body.Children.Add(MenuAction("Save plaintext file",delegate{
+                var save=new Microsoft.Win32.SaveFileDialog{FileName="Nivaro-profile.txt",DefaultExt=".txt",Filter="Profile text|*.txt",OverwritePrompt=true};
+                if(save.ShowDialog(dialog)!=true)return;
+                try{ExportProfile(save.FileName,value);status.Text="Profile saved.";dialog.Close();}
+                catch{MessageBox.Show(dialog,"Could not save the profile. Choose another folder.");}
+            }));
+            var qr=MenuAction("Show QR",delegate{});
+            qr.IsEnabled=FitsQr(value);
+            if(!qr.IsEnabled)qr.Content="QR unavailable · use file export";
+            qr.Click+=delegate{
+                bool show=image.Visibility!=Visibility.Visible;
+                image.Source=show?new PairCode(value).Image():null;
+                image.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+                qr.Content=show?"Hide QR":"Show QR";
+            };
+            body.Children.Add(qr);body.Children.Add(image);
+            dialog.ShowDialog();
+        }catch(Exception){status.Text="Cannot share this profile. Check the settings.";}
+    }
+    static async Task<string> ResolveName(string host){
+        if(Uri.CheckHostName(host)!=UriHostNameType.Dns||host.Contains("_"))return "Enter a hostname without a URL or port.";
+        var lookup=System.Net.Dns.GetHostAddressesAsync(host);
+        if(await Task.WhenAny(lookup,Task.Delay(8000))!=lookup)return "Lookup timed out.";
+        var ips=(await lookup).Select(ip=>ip.ToString()).Distinct().ToArray();
+        return ips.Length==0?"No addresses found.":String.Join(Environment.NewLine,ips);
+    }
+    async Task Lookup(){
+        var button=Find<Button>("ResolveHost");
+        var input=Find<TextBox>("LookupName");
+        var result=Find<TextBox>("LookupResult");
+        button.IsEnabled=input.IsEnabled=false;
+        result.Visibility=Visibility.Visible;result.Text="Looking up…";
+        try{result.Text=await ResolveName(input.Text.Trim());}
+        catch{result.Text="DNS lookup failed.";}
+        finally{button.IsEnabled=input.IsEnabled=true;}
     }
     void RefreshServers(){
         var list=Find<StackPanel>("Servers");
@@ -154,7 +200,7 @@ partial class PanelApp {
             throw new FormatException("Enter an HTTP or HTTPS URL without credentials or fragments.");
         return uri.AbsoluteUri;
     }
-    static string GoogleProbe(CdnProfile profile,string url=DefaultProbe){
+    static string GoogleProbe(CdnProfile profile,string url=DefaultProbe,System.Threading.CancellationToken token=default(System.Threading.CancellationToken)){
         url=ProbeAddress(url);
         bool dns=url==DefaultProbe;
         string label=dns?"Google DNS":new Uri(url).Scheme.ToUpperInvariant();
@@ -173,7 +219,10 @@ partial class PanelApp {
                 var drain=dns?null:proc.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
                 proc.BeginErrorReadLine();
                 using(var input=proc.StandardInput)input.Write(config);
-                if(!proc.WaitForExit(10000))return label+" timeout";
+                while(!proc.WaitForExit(100)){
+                    token.ThrowIfCancellationRequested();
+                    if(sw.ElapsedMilliseconds>=10000)return label+" timeout";
+                }
                 if(proc.ExitCode==0){
                     if(!dns){drain.Wait();return label+"   "+sw.ElapsedMilliseconds+" ms";}
                     foreach(string line in response.Result.Split('\n')){
@@ -189,21 +238,59 @@ partial class PanelApp {
     }
     public class DnsResult { public int? Status {get;set;} public DnsRecord[] Answer {get;set;} }
     public class DnsRecord { public int type {get;set;} public string name {get;set;} }
+    string savedProbe=DefaultProbe;
+    void ShowProbeTarget(){
+        foreach(var page in new[]{"Vpn","Proxy"}){
+            var result=Find<TextBlock>(page+"ProbeResult");
+            result.Text=new Uri(savedProbe).Host;
+            result.ToolTip=savedProbe;
+        }
+    }
+    static string HttpLatency(string url){
+        var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+        request.Proxy=null;request.AllowAutoRedirect=false;request.KeepAlive=false;
+        request.Timeout=10000;request.ReadWriteTimeout=10000;
+        request.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+        var watch=Stopwatch.StartNew();
+        using(var response=(System.Net.HttpWebResponse)request.GetResponse())
+            return watch.ElapsedMilliseconds+" ms · HTTP "+(int)response.StatusCode;
+    }
+    async Task TryRoutePing(bool vpn){
+        string page=vpn?"Vpn":"Proxy",url=savedProbe;
+        var result=Find<TextBlock>(page+"ProbeResult");
+        var button=Find<Button>(page+"Probe");
+        var running=child;
+        var profile=cdn;
+        if(running!=null && vpn!=vpnPageActive){result.Text=vpn?"Stop proxy first":"Stop VPN first";return;}
+        if(running==null&&!vpn){result.Text="Start proxy first";return;}
+        if(running==null&&!UsingCdn){result.Text="Select a server";return;}
+        button.IsEnabled=false;
+        result.Text="Testing…";
+        try{
+            string message;
+            if(running!=null){
+                if(!Active()){result.Text="Connecting…";return;}
+                message=await Task.Run(()=>HttpLatency(url));
+                if(child!=running||!Active())message="Connection changed";
+            }else{
+                message=await Task.Run(()=>{
+                    Verify(engine,"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6");
+                    return GoogleProbe(profile,url);
+                });
+                if(child!=null||profile!=cdn)message="Connection changed";
+            }
+            if(url==savedProbe)result.Text=message;
+        }catch(System.Net.WebException ex){
+            using(var response=ex.Response as System.Net.HttpWebResponse){
+                if(url==savedProbe)result.Text=response==null?ex.Status.ToString():"HTTP "+(int)response.StatusCode;
+            }
+        }catch{if(url==savedProbe)result.Text="Test failed";}
+        finally{button.IsEnabled=true;}
+    }
+    System.Threading.CancellationTokenSource batch;
     async Task PingServers(bool google=false){
         var b=Find<Button>("PingServers");
-        var field=Find<TextBox>("ProbeUrl");
-        string url=DefaultProbe;
-        if(google){
-            try{
-                url=ProbeAddress(field.Text);
-                Directory.CreateDirectory(storage);
-                File.WriteAllText(ProbePath,url);
-                field.Text=url;
-            }catch(Exception ex){
-                Find<TextBlock>("PingInfo").Text=ex is FormatException?ex.Message:"Could not save the ping URL.";
-                field.Focus();return;
-            }
-        }
+        string url=savedProbe;
         var data=Profiles();
         if(data.Count==0){Find<TextBlock>("PingInfo").Text="Add a server on the VPN page first.";return;}
         var list=Find<StackPanel>("PingResults");
@@ -222,39 +309,62 @@ partial class PanelApp {
             list.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(22,35,54)),CornerRadius=new CornerRadius(12),Padding=new Thickness(14,10,14,10),Margin=new Thickness(0,0,0,6),Child=row});
             return value;
         }).ToArray();
-        field.IsEnabled=Find<Button>("GooglePreset").IsEnabled=Find<Button>("CloudPreset").IsEnabled=b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=false;
+        if(batch!=null)return;
+        batch=new System.Threading.CancellationTokenSource();
+        var token=batch.Token;
+        var cancel=Find<Button>("CancelBatch");cancel.Visibility=Visibility.Visible;
+        b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=false;
         try{
             if(google)Verify(engine,"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6");
             using(var limit=new System.Threading.SemaphoreSlim(google?3:5)){
                 await Task.WhenAll(data.Select(async (p,i)=>{
                     var text=rows[i];
                     if(!google && p.Kind=="WireGuard"){text.Text="UDP endpoint";return;}
-                    await limit.WaitAsync();
+                    try{await limit.WaitAsync(token);}
+                    catch(OperationCanceledException){text.Text="Stopped";return;}
                     try{
-                        text.Text="Testing...";
-                        if(google){text.Text=await Task.Run(()=>GoogleProbe(p,url));return;}
+                        token.ThrowIfCancellationRequested();text.Text="Testing...";
+                        if(google){text.Text=await Task.Run(()=>GoogleProbe(p,url,token));return;}
                         using(var c=new TcpClient(AddressFamily.InterNetwork)){
                             var sw=Stopwatch.StartNew();
                             var t=c.ConnectAsync(p.Server,p.Port);
-                            if(await Task.WhenAny(t,Task.Delay(4000))!=t){text.Text="Timeout";return;}
+                            if(await Task.WhenAny(t,Task.Delay(4000,token))!=t){token.ThrowIfCancellationRequested();text.Text="Timeout";return;}
                             await t;
                             text.Text="TCP   "+sw.ElapsedMilliseconds+" ms";
                         }
-                    }catch(Exception){text.Text="Unreachable";}
+                    }catch(OperationCanceledException){text.Text="Stopped";}catch(Exception){text.Text="Unreachable";}
                     finally{limit.Release();}
                 }));
             }
-            info.Text="Last test · "+title+" · "+DateTime.Now.ToString("HH:mm:ss");
+            info.Text=(token.IsCancellationRequested?"Stopped · ":"Last test · ")+title+" · "+DateTime.Now.ToString("HH:mm:ss");
         }catch(Exception){Find<TextBlock>("PingInfo").Text="Could not run tests. Check the installation.";}
-        finally{field.IsEnabled=Find<Button>("GooglePreset").IsEnabled=Find<Button>("CloudPreset").IsEnabled=b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=true;}
+        finally{batch.Dispose();batch=null;cancel.Visibility=Visibility.Collapsed;b.IsEnabled=Find<Button>("GoogleServers").IsEnabled=true;}
     }
     void SetupNavigation(){
+        SetupDnsSettings();
+        Find<Button>("ResolveHost").Click+=async delegate{await Lookup();};
+        Find<Button>("CancelBatch").Click+=delegate{if(batch!=null)batch.Cancel();};
         var field=Find<TextBox>("ProbeUrl");
         field.Text=DefaultProbe;
         try{if(File.Exists(ProbePath))field.Text=ProbeAddress(File.ReadAllText(ProbePath));}catch{}
+        savedProbe=field.Text;
+        ShowProbeTarget();
+        var status=Find<TextBlock>("ProbeStatus");
+        field.TextChanged+=delegate{status.Text=field.Text==savedProbe?"":"Unsaved changes";};
+        Find<Button>("SaveProbe").Click+=delegate{
+            try{
+                var url=ProbeAddress(field.Text);
+                Directory.CreateDirectory(storage);
+                File.WriteAllText(ProbePath,url);
+                savedProbe=url;field.Text=url;
+                ShowProbeTarget();status.Text="Saved for Proxy and VPN";
+            }catch(Exception ex){status.Text=ex is FormatException?ex.Message:"Could not save the URL.";}
+        };
+        Find<Button>("ProxyProbe").Click+=async delegate{await TryRoutePing(false);};
+        Find<Button>("VpnProbe").Click+=async delegate{await TryRoutePing(true);};
         Find<Button>("GooglePreset").Click+=delegate{field.Text=DefaultProbe;};
         Find<Button>("CloudPreset").Click+=delegate{field.Text=CloudProbe;};
-        foreach(var page in new[]{"Proxy","Vpn","Phones","Quality","Ping"}){
+        foreach(var page in new[]{"Proxy","Vpn","Phones","Quality","Ping","Dns"}){
             string id=page;
             Find<Button>(id+"Nav").Click+=delegate{Navigate(id);};
         }
